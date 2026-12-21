@@ -488,8 +488,23 @@ function wire() {
   });
 }
 
+/** The order id and token live in the URL fragment, so the fragment must survive and be watched. */
+function guardHash() {
+  document.querySelector('a[href="#main"]')?.addEventListener("click", (event) => {
+    event.preventDefault();
+    const main = $("main");
+    main.setAttribute("tabindex", "-1");
+    main.focus();
+  });
+  window.addEventListener("hashchange", () => {
+    const next = readAccess();
+    if (next && next.orderId !== state.access?.orderId) location.reload();
+  });
+}
+
 function init() {
   wire();
+  guardHash();
   if (!IS_CONFIGURED && !USING_EMULATORS) {
     setNote(ui.status, "Photo orders are not live yet. Please check back after race day.", "warn");
     return;
