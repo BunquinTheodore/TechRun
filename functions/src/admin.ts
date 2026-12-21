@@ -1,5 +1,6 @@
 // Admin only callables (require the admin custom claim), except tagPhoto which photographers may also call
 // for their own photos.
+import { randomBytes } from "node:crypto";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { logger } from "firebase-functions/v2";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
@@ -68,6 +69,12 @@ export async function setPhotographerPhotoStatus(
 async function getOrCreateUser(email: string, name: string): Promise<{ uid: string; created: boolean }> {
   try {
     const user = await auth().getUserByEmail(email);
+    // Anyone can register a password account for an address they do not own. Before granting a role to an
+    // unverified one, replace its password and end its sessions; the real owner signs in by email link or Google.
+    if (!user.emailVerified && user.providerData.some((p) => p.providerId === "password")) {
+      await auth().updateUser(user.uid, { password: randomBytes(32).toString("base64url") });
+      await auth().revokeRefreshTokens(user.uid);
+    }
     return { uid: user.uid, created: false };
   } catch (err) {
     if ((err as { code?: string }).code !== "auth/user-not-found") throw err;
@@ -90,8 +97,8 @@ export const invitePhotographer = onCall<InvitePhotographerRequest, Promise<Invi
     // Keep any existing claims (an admin can also be a photographer).
     await auth().setCustomUserClaims(uid, { ...(user.customClaims ?? {}), photographer: true });
 
-    // photographers/{uid} is public and holds only the PhotographerDoc fields. Email and invite data stay in
-    // the server only photographers/{uid}/private/profile. A re-invite keeps the saved GCash profile.
+    // photographers/{uid} holds only the PhotographerDoc fields. Email and invite data stay in the server only
+    // photographers/{uid}/private/profile. A re-invite keeps the saved GCash profile (private/gcash).
     const firestore = db();
     const ref = firestore.collection(COLLECTIONS.photographers).doc(uid);
     const profileRef = ref.collection(PHOTOGRAPHER_PRIVATE_SUBCOLLECTION).doc(PHOTOGRAPHER_PROFILE_DOC);
@@ -108,7 +115,7 @@ export const invitePhotographer = onCall<InvitePhotographerRequest, Promise<Invi
           invitedAt: FieldValue.delete(),
         });
       } else {
-        const doc: PhotographerDoc = { name, credit, active: true, gcashName: null, gcashNumber: null, qrPath: null };
+        const doc: PhotographerDoc = { name, credit, active: true };
         tx.set(ref, doc);
       }
       tx.set(profileRef, { email, invitedBy: admin.uid, invitedAt: FieldValue.serverTimestamp() });

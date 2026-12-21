@@ -1,4 +1,4 @@
-// Buyer order page (photos/order.html?id=..&t=..). One order is one photographer: the buyer pays them by GCash,
+// Buyer order page (photos/order.html#id=..&t=..). One order is one photographer: the buyer pays them by GCash,
 // uploads the receipt with the 13 digit reference number, the photographer approves it, and downloads unlock.
 // Every call carries the order id and access token from the link; nothing here needs a sign in.
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
@@ -10,6 +10,8 @@ import {
 
 const POLL_MS = 20000;
 const MAX_RECEIPT_BYTES = 10 * 1024 * 1024;
+/** Must match the receipt-{n} names storage.rules accepts. */
+const RECEIPT_SLOTS = 5;
 const RECEIPT_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 const GCASH_REF_PATTERN = /^\d{13}$/;
 const TIME_ZONE = "Asia/Manila";
@@ -32,7 +34,7 @@ const getOrderCall = httpsCallable(functions, "getOrder");
 const submitReceiptCall = httpsCallable(functions, "submitReceipt");
 const getDownloadsCall = httpsCallable(functions, "getDownloads");
 
-const state = { access: null, order: null, loading: false, sending: false, pollTimer: 0, previewUrl: "", downloadsFor: "" };
+const state = { access: null, order: null, loading: false, sending: false, pollTimer: 0, previewUrl: "", uploaded: null, downloadsFor: "" };
 
 /* ---------- helpers ---------- */
 
@@ -392,13 +394,7 @@ function setProgress(fraction) {
   ui.pct.textContent = pct;
 }
 
-function randomName() {
-  if (crypto.randomUUID) return crypto.randomUUID().replace(/-/g, "");
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-function uploadReceipt(file) {
-  const path = `receipts/${state.access.orderId}/${randomName()}.${RECEIPT_TYPES[file.type]}`;
+function uploadTo(path, file) {
   const task = uploadBytesResumable(ref(storage, path), file, { contentType: file.type });
   return new Promise((resolve, reject) => {
     task.on("state_changed",
@@ -408,9 +404,26 @@ function uploadReceipt(file) {
   });
 }
 
+/**
+ * Uploads to the first free receipt slot (a taken slot is refused by storage.rules, which also refuses closed
+ * orders). A file that already uploaded is reused, so a mistyped reference number does not use up another slot.
+ */
+async function uploadReceipt(file) {
+  if (state.uploaded?.file === file) return state.uploaded.path;
+  for (let slot = 1; ; slot += 1) {
+    try {
+      const path = await uploadTo(`receipts/${state.access.orderId}/receipt-${slot}`, file);
+      state.uploaded = { file, path };
+      return path;
+    } catch (error) {
+      if (error?.code !== "storage/unauthorized" || slot >= RECEIPT_SLOTS) throw error;
+    }
+  }
+}
+
 function receiptError(error) {
   const code = error?.code || "";
-  if (code === "storage/unauthorized") return "This order is not taking receipts right now. Reload the page to see its status.";
+  if (code === "storage/unauthorized") return `This order is not taking receipts right now. Reload the page to see its status, or email ${CONTACT_EMAIL}.`;
   if (code.startsWith("storage/")) return "The receipt upload failed. Check your connection and try again.";
   if (code === "functions/invalid-argument" && error.message) return error.message;
   if (code === "functions/failed-precondition") return "A receipt was already sent for this order.";
@@ -475,8 +488,23 @@ function wire() {
   });
 }
 
+/** The order id and token live in the URL fragment, so the fragment must survive and be watched. */
+function guardHash() {
+  document.querySelector('a[href="#main"]')?.addEventListener("click", (event) => {
+    event.preventDefault();
+    const main = $("main");
+    main.setAttribute("tabindex", "-1");
+    main.focus();
+  });
+  window.addEventListener("hashchange", () => {
+    const next = readAccess();
+    if (next && next.orderId !== state.access?.orderId) location.reload();
+  });
+}
+
 function init() {
   wire();
+  guardHash();
   if (!IS_CONFIGURED && !USING_EMULATORS) {
     setNote(ui.status, "Photo orders are not live yet. Please check back after race day.", "warn");
     return;

@@ -331,7 +331,7 @@ function startGcash(uid) {
     }
   }
 
-  const unsub = onSnapshot(doc(db, "photographers", uid), (snap) => {
+  const unsub = onSnapshot(doc(db, "photographers", uid, "private", "gcash"), (snap) => {
     const data = snap.exists() ? snap.data() : {};
     current = {
       gcashName: typeof data.gcashName === "string" ? data.gcashName : "",
@@ -370,13 +370,13 @@ function startGcash(uid) {
       let qrPath = el.remove.checked ? null : oldQr;
       if (v.file) {
         say(el.msg, "Uploading the QR image");
-        qrPath = `qr/${uid}.${QR_EXT_BY_TYPE[v.qrType]}`;
+        qrPath = `qr/${uid}/${crypto.randomUUID()}.${QR_EXT_BY_TYPE[v.qrType]}`;
         await uploadBytes(ref(storage, qrPath), v.file, { contentType: v.qrType, cacheControl: "no-cache" });
         urlCache.delete(qrPath);
       }
       say(el.msg, "Saving");
       const { data } = await call.saveGcashProfile({ gcashName: v.gcashName, gcashNumber: v.gcashNumber, qrPath });
-      // A QR saved under another extension, or a removed QR, leaves an old file behind: clean it up.
+      // A replaced or removed QR leaves the old file behind: clean it up.
       if (oldQr && oldQr !== data.qrPath) deleteObject(ref(storage, oldQr)).catch(() => {});
       current = { gcashName: data.gcashName, gcashNumber: data.gcashNumber, qrPath: data.qrPath || null };
       renderCurrent();

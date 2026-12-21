@@ -45,6 +45,12 @@ async function main(): Promise<void> {
     throw err;
   });
 
+  // An unverified account may have been registered by someone who does not own the address.
+  if (!revoke && !user.emailVerified) {
+    console.error(`${email} is not verified. Sign in on photos/admin.html with an email link or Google first.`);
+    process.exit(1);
+  }
+
   const { admin: _previous, ...otherClaims } = user.customClaims ?? {};
   const claims = revoke ? otherClaims : { ...otherClaims, admin: true };
   await auth.setCustomUserClaims(user.uid, claims);

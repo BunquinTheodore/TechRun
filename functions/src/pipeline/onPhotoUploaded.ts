@@ -76,6 +76,7 @@ async function verifyUploader(uid: string): Promise<UploaderCheck> {
     throw err;
   }
   if (user.disabled) return { ok: false, reason: "uploader account is disabled" };
+  if (!user.emailVerified) return { ok: false, reason: "uploader email is not verified" };
   if (user.customClaims?.photographer !== true) return { ok: false, reason: "uploader has no photographer claim" };
   const snap = await db().collection(COLLECTIONS.photographers).doc(uid).get();
   const p = snap.data() as Partial<PhotographerDoc> | undefined;
