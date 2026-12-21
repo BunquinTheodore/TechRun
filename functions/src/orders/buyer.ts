@@ -27,6 +27,7 @@ import {
   COLLECTIONS,
   PHOTO_PRIVATE_DOC,
   PHOTO_PRIVATE_SUBCOLLECTION,
+  PHOTOGRAPHER_GCASH_DOC,
   PHOTOGRAPHER_PRIVATE_SUBCOLLECTION,
   PHOTOGRAPHER_PROFILE_DOC,
   type CreatedOrder,
@@ -41,6 +42,7 @@ import {
   type OrderDoc,
   type PhotoDoc,
   type PhotographerDoc,
+  type PhotographerGcash,
   type PhotographerPrivateProfile,
   type PhotoPrivate,
   type SubmitReceiptRequest,
@@ -68,6 +70,10 @@ const IN_QUERY_LIMIT = 30;
 
 function absolute(path: string): string {
   return `${siteOrigin()}/${path}`;
+}
+
+function gcashDoc(uid: string) {
+  return db().collection(COLLECTIONS.photographers).doc(uid).collection(PHOTOGRAPHER_PRIVATE_SUBCOLLECTION).doc(PHOTOGRAPHER_GCASH_DOC);
 }
 
 /* ---------- createOrders ---------- */
@@ -140,8 +146,11 @@ export const createOrders = onCall<CreateOrdersRequest, Promise<CreateOrdersResp
     ...groups.map((g) => firestore.collection(COLLECTIONS.photographers).doc(g.photographerUid)),
   );
   const photographers = photographerSnaps.map((s) => s.data() as Partial<PhotographerDoc> | undefined);
+  const gcashSnaps = await firestore.getAll(...groups.map((g) => gcashDoc(g.photographerUid)));
   // Revoked photographers (active false) are never payable, even if a photo slipped past the withdraw step.
-  const notPayable = groups.filter((_, i) => !isPayablePhotographer(photographers[i]));
+  const notPayable = groups.filter(
+    (_, i) => !isPayablePhotographer(photographers[i], gcashSnaps[i].data() as Partial<PhotographerGcash> | undefined),
+  );
   if (notPayable.length > 0) {
     throw new HttpsError("failed-precondition", "Some photographers cannot take GCash orders yet. Remove their photos and try again.", {
       unavailablePhotoIds: notPayable.flatMap((g) => g.photoIds),
@@ -242,6 +251,9 @@ export const getOrder = onCall<GetOrderRequest, Promise<GetOrderResponse>>(BUYER
   const bucketName = bucket().name;
   // A revoked photographer's GCash details are never shown again, so nobody is sent to pay them.
   const active = p?.active === true;
+  const gcash = active
+    ? ((await gcashDoc(order.photographerUid).get()).data() as Partial<PhotographerGcash> | undefined)
+    : undefined;
   return {
     orderId: access.orderId,
     code: order.code,
@@ -258,10 +270,10 @@ export const getOrder = onCall<GetOrderRequest, Promise<GetOrderResponse>>(BUYER
     })),
     photographer: {
       name: p?.name ?? order.photographerName,
-      gcashName: active ? (p?.gcashName ?? null) : null,
-      gcashNumber: active ? (p?.gcashNumber ?? null) : null,
-      qrPath: active ? (p?.qrPath ?? null) : null,
-      qrUrl: active && p?.qrPath ? publicStorageUrl(bucketName, p.qrPath) : null,
+      gcashName: gcash?.gcashName ?? null,
+      gcashNumber: gcash?.gcashNumber ?? null,
+      qrPath: gcash?.qrPath ?? null,
+      qrUrl: gcash?.qrPath ? publicStorageUrl(bucketName, gcash.qrPath) : null,
       active,
     },
     gcashRef: order.gcashRef,
@@ -286,7 +298,7 @@ export const submitReceipt = onCall<SubmitReceiptRequest, Promise<SubmitReceiptR
   const data = (request.data ?? {}) as Partial<SubmitReceiptRequest>;
   const gcashRef = normalizeGcashRef(data.gcashRef);
   if (!gcashRef) invalid("Enter the 13 digit GCash reference number.");
-  if (!isReceiptPathFor(access.orderId, data.receiptPath)) invalid("receiptPath must be receipts/{orderId}/{file}.");
+  if (!isReceiptPathFor(access.orderId, data.receiptPath)) invalid("receiptPath must be receipts/{orderId}/receipt-{1..5}.");
   const receiptPath = data.receiptPath;
 
   // Token first, so an invalid link learns nothing about uploaded files.

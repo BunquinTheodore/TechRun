@@ -1,6 +1,6 @@
 # TechRun race photos: backend
 
-Cloud Functions (Node 20, TypeScript) behind `photos/*.html`: the upload pipeline (Cloud Vision bib reading),
+Cloud Functions (Node 22, TypeScript) behind `photos/*.html`: the upload pipeline (Cloud Vision bib reading),
 per photographer GCash orders, and the admin setup callables. Settings live in `src/config.ts`.
 
 ## Setup for a real project
@@ -33,6 +33,12 @@ per photographer GCash orders, and the admin setup callables. Settings live in `
     `firebase deploy --only firestore:rules,firestore:indexes,storage`, `firebase deploy --only functions`,
     `firebase deploy --only hosting`. Wait for the indexes and the TTL policies on `orders.expireAt` and
     `rateLimits.expireAt` before announcing.
+
+## Upgrading a project that already has photographers
+
+After deploying the functions, move saved GCash details and QR images to their private locations
+(`npx tsx scripts/migrate-gcash.ts --project <project-id> --bucket <default bucket>`, then again with `--apply`),
+then deploy the rules and hosting. Photographers cannot take orders between the functions deploy and the migration.
 
 ## Local emulators with sample data
 

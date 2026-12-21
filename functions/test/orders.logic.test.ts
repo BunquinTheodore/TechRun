@@ -105,28 +105,29 @@ describe("normalizePhMobile", () => {
 });
 
 describe("client supplied paths", () => {
-  it("accepts only this order's receipts folder", () => {
-    expect(isReceiptPathFor("o1", "receipts/o1/abc.jpg")).toBe(true);
-    expect(isReceiptPathFor("o1", "receipts/o1/abc.webp")).toBe(true);
-    expect(isReceiptPathFor("o1", "receipts/o2/abc.jpg")).toBe(false);
-    expect(isReceiptPathFor("o1", "receipts/o1/../o2/abc.jpg")).toBe(false);
-    expect(isReceiptPathFor("o1", "receipts/o1/abc.svg")).toBe(false);
-    expect(isReceiptPathFor("o1", "receipts/o1/a/b.jpg")).toBe(false);
+  it("accepts only this order's receipt slots", () => {
+    expect(isReceiptPathFor("o1", "receipts/o1/receipt-1")).toBe(true);
+    expect(isReceiptPathFor("o1", "receipts/o1/receipt-5")).toBe(true);
+    expect(isReceiptPathFor("o1", "receipts/o1/receipt-6")).toBe(false);
+    expect(isReceiptPathFor("o1", "receipts/o1/receipt-1.jpg")).toBe(false);
+    expect(isReceiptPathFor("o1", "receipts/o2/receipt-1")).toBe(false);
+    expect(isReceiptPathFor("o1", "receipts/o1/../o2/receipt-1")).toBe(false);
     expect(isReceiptPathFor("o1", null)).toBe(false);
   });
   it("accepts only the caller's QR file", () => {
-    expect(isQrPathFor("u1", "qr/u1.png")).toBe(true);
-    expect(isQrPathFor("u1", "qr/u1.jpg")).toBe(true);
-    expect(isQrPathFor("u1", "qr/u1.webp")).toBe(true);
-    expect(isQrPathFor("u1", "qr/u1.heic")).toBe(false);
-    expect(isQrPathFor("u1", "qr/u2.png")).toBe(false);
-    expect(isQrPathFor("u1", "qr/u1.png.exe")).toBe(false);
+    expect(isQrPathFor("u1", "qr/u1/0f8fad5b-d9cb-469f-a165-70867728950e.png")).toBe(true);
+    expect(isQrPathFor("u1", "qr/u1/0f8fad5b-d9cb-469f-a165-70867728950e.jpg")).toBe(true);
+    expect(isQrPathFor("u1", "qr/u1/0f8fad5b-d9cb-469f-a165-70867728950e.webp")).toBe(true);
+    expect(isQrPathFor("u1", "qr/u1/0f8fad5b-d9cb-469f-a165-70867728950e.heic")).toBe(false);
+    expect(isQrPathFor("u1", "qr/u2/0f8fad5b-d9cb-469f-a165-70867728950e.png")).toBe(false);
+    expect(isQrPathFor("u1", "qr/u1.png")).toBe(false);
+    expect(isQrPathFor("u1", "qr/u1/0f8fad5b-d9cb-469f-a165-70867728950e.png.exe")).toBe(false);
   });
 });
 
 describe("links", () => {
   it("builds the order page link", () => {
-    expect(orderPageUrl("abc", "t_-1")).toBe("photos/order.html?id=abc&t=t_-1");
+    expect(orderPageUrl("abc", "t_-1")).toBe("photos/order.html#id=abc&t=t_-1");
   });
   it("builds public Storage URLs for production and the emulator", () => {
     expect(publicStorageUrl("b.appspot.com", "qr/u1.png", {})).toBe(

@@ -2,7 +2,7 @@
 // the Storage paths buyers and photographers may reference. No Firebase imports, fully unit tested.
 import { randomInt } from "node:crypto";
 import { PRICE_PER_PHOTO } from "../config";
-import { QR_EXTENSIONS, STORAGE_PREFIX, type Pesos, type PhotographerDoc } from "../types";
+import { QR_EXTENSIONS, STORAGE_PREFIX, type Pesos, type PhotographerDoc, type PhotographerGcash } from "../types";
 
 /* ---------- grouping and amounts ---------- */
 
@@ -60,8 +60,11 @@ export function groupByPhotographer(photos: readonly CartPhoto[], pricePerPhoto:
  * A photographer can take new orders and receipts only while active (not revoked by the organisers) and with
  * a saved GCash name and number.
  */
-export function isPayablePhotographer(p: Partial<PhotographerDoc> | undefined): boolean {
-  return p?.active === true && Boolean(p.gcashName) && Boolean(p.gcashNumber);
+export function isPayablePhotographer(
+  p: Partial<PhotographerDoc> | undefined,
+  gcash: Partial<PhotographerGcash> | undefined,
+): boolean {
+  return p?.active === true && Boolean(gcash?.gcashName) && Boolean(gcash?.gcashNumber);
 }
 
 /**
@@ -112,9 +115,9 @@ export function normalizePhMobile(value: unknown): string | null {
 
 /* ---------- Storage paths a client may hand back ---------- */
 
-const RECEIPT_FILE_RE = /^[A-Za-z0-9_-]{1,64}\.(jpg|jpeg|png|webp)$/;
+const RECEIPT_FILE_RE = /^receipt-[1-5]$/;
 
-/** True when path is receipts/{orderId}/{file} for this order with an accepted file name. */
+/** True when path is one of this order's five receipt slots. */
 export function isReceiptPathFor(orderId: string, path: unknown): path is string {
   if (typeof path !== "string") return false;
   const prefix = `${STORAGE_PREFIX.receipts}/${orderId}/`;
@@ -122,15 +125,18 @@ export function isReceiptPathFor(orderId: string, path: unknown): path is string
   return RECEIPT_FILE_RE.test(path.slice(prefix.length));
 }
 
-/** True when path is qr/{uid}.png|jpg|webp for this uid. */
+const QR_FILE_RE = new RegExp(`^[A-Za-z0-9-]{16,64}\\.(${QR_EXTENSIONS.join("|")})$`);
+
+/** True when path is qr/{uid}/{name}.png|jpg|webp for this uid. */
 export function isQrPathFor(uid: string, path: unknown): path is string {
   if (typeof path !== "string") return false;
-  return (QR_EXTENSIONS as readonly string[]).some((ext) => path === `${STORAGE_PREFIX.qr}/${uid}.${ext}`);
+  const prefix = `${STORAGE_PREFIX.qr}/${uid}/`;
+  return path.startsWith(prefix) && QR_FILE_RE.test(path.slice(prefix.length));
 }
 
-/** Site relative order page link carrying the id and the plain token. */
+/** Site relative order page link. The id and plain token sit in the fragment, which is never sent to a server. */
 export function orderPageUrl(orderId: string, token: string): string {
-  return `photos/order.html?id=${encodeURIComponent(orderId)}&t=${encodeURIComponent(token)}`;
+  return `photos/order.html#id=${encodeURIComponent(orderId)}&t=${encodeURIComponent(token)}`;
 }
 
 /**
