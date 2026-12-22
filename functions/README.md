@@ -1,6 +1,6 @@
 # TechRun race photos: backend
 
-Cloud Functions (Node 20, TypeScript) behind `photos/*.html`: the upload pipeline (Cloud Vision bib reading),
+Cloud Functions (Node 22, TypeScript) behind `photos/*.html`: the upload pipeline (Cloud Vision bib reading),
 per photographer GCash orders, and the admin setup callables. Settings live in `src/config.ts`.
 
 ## Setup for a real project
@@ -40,8 +40,9 @@ per photographer GCash orders, and the admin setup callables. Settings live in `
 in the queue on `photos/admin.html`. Approval creates the photographer, and the page links to `photos/upload.html`.
 The page also works at `/photographers/` on the main site, so it can be tested before the subdomain exists.
 
-1. Vercel > Project > Settings > Domains: add `photographers.<domain>` and create the DNS record it shows.
-   `vercel.json` sends the root of any `photographers.*` host to the onboarding page.
+1. Vercel > Project > Settings > Domains: add `photographers.<domain>` and create the DNS record it shows. With no
+   domain yet, add `techrun-photographers.vercel.app` instead (free, no DNS). Merging does not create either one.
+   `vercel.json` sends the root of both to the onboarding page; any other name needs adding there.
 2. Firebase console > Authentication > Settings > Authorized domains: add the subdomain, or sign in fails.
    If the web API key has HTTP referrer limits, add it there too.
 3. `functions/.env`: `PHOTOGRAPHERS_URL=https://photographers.<domain>` for the links in decision emails.
@@ -52,6 +53,12 @@ The page also works at `/photographers/` on the main site, so it can be tested b
 
 `verification/{uid}/` (ID and selfie) is readable by admins only and deleted when an application is approved or
 declined. If that delete fails, the admin page says so and the function logs `application files not deleted`.
+
+## Upgrading a project that already has photographers
+
+After deploying the functions, move saved GCash details and QR images to their private locations
+(`npx tsx scripts/migrate-gcash.ts --project <project-id> --bucket <default bucket>`, then again with `--apply`),
+then deploy the rules and hosting. Photographers cannot take orders between the functions deploy and the migration.
 
 ## Local emulators with sample data
 

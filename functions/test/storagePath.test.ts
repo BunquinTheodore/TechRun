@@ -10,7 +10,7 @@ describe("storage path helpers", () => {
     expect(previewPath("techrun-2027", ID)).toBe(`previews/techrun-2027/${ID}.jpg`);
     expect(thumbPath("techrun-2027", ID)).toBe(`thumbs/techrun-2027/${ID}.jpg`);
     expect(scanPath("techrun-2027", ID)).toBe(`scans/techrun-2027/${ID}.jpg`);
-    expect(qrPath("uid1", "PNG")).toBe("qr/uid1.png");
+    expect(qrPath("uid1", "abc", "PNG")).toBe("qr/uid1/abc.png");
   });
 });
 

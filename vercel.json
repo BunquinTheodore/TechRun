@@ -3,7 +3,7 @@
   "redirects": [
     {
       "source": "/",
-      "has": [{ "type": "host", "value": "photographers\\..*" }],
+      "has": [{ "type": "host", "value": "(photographers\\..*|techrun-photographers\\.vercel\\.app)" }],
       "destination": "/photographers/",
       "permanent": false
     }

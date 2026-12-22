@@ -129,11 +129,12 @@ async function main() {
 
   for (const key of ["lens", "shutter"]) {
     const u = USERS[key], uid = uids[key];
-    const qrPath = `qr/${uid}.png`;
+    const qrPath = `qr/${uid}/${randomUUID()}.png`;
     await bucket.file(qrPath).save(await sharp(Buffer.from(qrSvg(u.gcash.gcashName))).png().toBuffer(), { contentType: "image/png" });
     await db.doc(`photographers/${uid}`).set({
-      name: u.name, credit: `Photo by ${u.name}`, active: true, ...u.gcash, qrPath,
+      name: u.name, credit: `Photo by ${u.name}`, active: true,
     });
+    await db.doc(`photographers/${uid}/private/gcash`).set({ ...u.gcash, qrPath });
     await db.doc(`photographers/${uid}/private/profile`).set({ email: u.email, invitedBy: uids.admin, invitedAt: Timestamp.now() });
   }
   console.log("photographers: GCash profiles and QR codes saved");
@@ -160,7 +161,7 @@ async function main() {
   const bib1001 = tagged.filter((p) => p.tag.includes("1001")).map((p) => p.photoId);
   const orders = await callable("createOrders", { buyerName: "Juan Dela Cruz", buyerEmail: "juan@example.com", photoIds: bib1001 });
   const lensOrder = orders.find((o) => o.photographerName === USERS.lens.name);
-  const receiptPath = `receipts/${lensOrder.orderId}/receipt.jpg`;
+  const receiptPath = `receipts/${lensOrder.orderId}/receipt-1`;
   await bucket.file(receiptPath).save(await jpeg(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900">
     <rect width="100%" height="100%" fill="#0a5bd3"/><text x="300" y="200" font-family="Arial" font-size="48" fill="#fff" text-anchor="middle">GCash</text>
     <text x="300" y="420" font-family="Arial" font-size="40" fill="#fff" text-anchor="middle">PHP ${lensOrder.amount}.00</text>

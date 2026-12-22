@@ -12,6 +12,8 @@
       "**/node_modules/**",
       "**/*.log",
       "functions/**",
+      "tests/**",
+      "**/*.md",
       "_ref/**"
     ],
     "cleanUrls": false,
@@ -22,7 +24,7 @@
         "headers": [
           {
             "key": "Content-Security-Policy",
-            "value": "default-src 'self'; script-src 'self' https://www.gstatic.com https://cdn.jsdelivr.net https://apis.google.com https://www.google.com/recaptcha/ 'sha256-qZzaE6NMbFy+SALQxxpa0KB7MpqQHmW0YRNgPj/q+V8=' 'sha256-ukpvv4UYnksC5gGF3WCjs8Thw5oZ8+vNWbMomst2evE='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://firebasestorage.googleapis.com https://storage.googleapis.com https://*.googleusercontent.com http://localhost:9199 http://127.0.0.1:9199; connect-src 'self' https://*.googleapis.com https://*.cloudfunctions.net https://*.run.app https://cdn.jsdelivr.net https://www.gstatic.com https://www.google.com http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*; frame-src https://*.firebaseapp.com https://*.web.app https://www.google.com https://recaptcha.google.com; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+            "value": "default-src 'self'; script-src 'self' https://www.gstatic.com https://cdn.jsdelivr.net/npm/gsap@3.12.5/ https://cdn.jsdelivr.net/npm/lenis@1.1.13/ https://cdn.jsdelivr.net/npm/three@0.160.0/ https://apis.google.com https://www.google.com/recaptcha/ 'sha256-qZzaE6NMbFy+SALQxxpa0KB7MpqQHmW0YRNgPj/q+V8=' 'sha256-ukpvv4UYnksC5gGF3WCjs8Thw5oZ8+vNWbMomst2evE='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://firebasestorage.googleapis.com https://storage.googleapis.com https://*.googleusercontent.com http://localhost:9199 http://127.0.0.1:9199; connect-src 'self' https://*.googleapis.com https://*.cloudfunctions.net https://*.run.app https://cdn.jsdelivr.net https://www.gstatic.com https://www.google.com http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*; frame-src https://*.firebaseapp.com https://*.web.app https://www.google.com https://recaptcha.google.com; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
           },
           {
             "key": "X-Frame-Options",
@@ -57,7 +59,7 @@
     {
       "source": "functions",
       "codebase": "default",
-      "runtime": "nodejs20",
+      "runtime": "nodejs22",
       "ignore": [
         "node_modules",
         ".git",

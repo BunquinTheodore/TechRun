@@ -6,7 +6,10 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function isAdmin() { return signedIn() && request.auth.token.admin == true; }
+    // Verified email is required so an account someone else registered for an invited address gets no access.
+    function isAdmin() {
+      return signedIn() && request.auth.token.admin == true && request.auth.token.email_verified == true;
+    }
 
     // Event name and date.
     match /events/{eventId} {
@@ -20,9 +23,14 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Public photo index: safe fields only (no original path, generic error code only).
+    // Public photo index: safe fields only (no original path, generic error code only). Buyers see tagged photos
+    // only; review, untagged and withdrawn photos are for admins and the photographer who took them.
+    // resource == null lets the upload page listen for its photo before the pipeline has written it.
     match /photos/{photoId} {
-      allow read: if true;
+      allow read: if resource == null
+        || resource.data.status == 'tagged'
+        || isAdmin()
+        || (signedIn() && resource.data.photographerUid == request.auth.uid);
       allow write: if false;
 
       // Server only: originalPath, original file name, OCR tokens, pipeline errors.
@@ -31,10 +39,16 @@ service cloud.firestore {
       }
     }
 
-    // Public photographer profile: name, credit, active, gcashName, gcashNumber, qrPath.
+    // Photographer profile: name, credit, active. Not public: buyers get what they need from getOrder.
     match /photographers/{uid} {
-      allow read: if true;
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
       allow write: if false;
+
+      // GCash payout details (gcashName, gcashNumber, qrPath): the photographer only.
+      match /private/gcash {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow write: if false;
+      }
 
       // Server only: email, invitedBy, invitedAt.
       match /private/{docId} {

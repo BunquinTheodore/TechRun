@@ -22,6 +22,7 @@ import { objectInfo } from "../orders/access";
 import { applicationDecisionMail, applicationReceivedMail, queueMail } from "../orders/emails";
 import {
   COLLECTIONS,
+  PHOTOGRAPHER_GCASH_DOC,
   PHOTOGRAPHER_PRIVATE_SUBCOLLECTION,
   PHOTOGRAPHER_PROFILE_DOC,
   VERIFICATION_SLOTS,
@@ -29,6 +30,7 @@ import {
   verificationPath,
   type ApplicationDoc,
   type PhotographerDoc,
+  type PhotographerGcash,
   type ReviewApplicationRequest,
   type ReviewApplicationResponse,
   type SubmitApplicationRequest,
@@ -130,22 +132,23 @@ export const reviewApplication = onCall<ReviewApplicationRequest, Promise<Review
     const status = STATUS_AFTER[action];
     await firestore.runTransaction(async (tx) => {
       const photographerRef = firestore.collection(COLLECTIONS.photographers).doc(uid);
-      const [snap, photographer] = await Promise.all([tx.get(ref), tx.get(photographerRef)]);
+      const privateRef = photographerRef.collection(PHOTOGRAPHER_PRIVATE_SUBCOLLECTION);
+      const gcashRef = privateRef.doc(PHOTOGRAPHER_GCASH_DOC);
+      const [snap, gcashSnap] = await Promise.all([tx.get(ref), tx.get(gcashRef)]);
       const app = requireSubmitted(snap.data() as ApplicationDoc | undefined);
       if (action === "approve") {
-        // An invite may have created the profile while the application waited: keep GCash details saved there.
-        const saved = photographer.data() as Partial<PhotographerDoc> | undefined;
-        const hasGcash = Boolean(saved?.gcashName && saved.gcashNumber);
         const profile: PhotographerDoc = {
           name: app.displayName,
           credit: `Photo by ${app.displayName}`,
           active: true,
-          gcashName: hasGcash ? saved!.gcashName! : app.gcashName,
-          gcashNumber: hasGcash ? saved!.gcashNumber! : app.gcashNumber,
-          qrPath: saved?.qrPath ?? null,
         };
         tx.set(photographerRef, profile);
-        tx.set(photographerRef.collection(PHOTOGRAPHER_PRIVATE_SUBCOLLECTION).doc(PHOTOGRAPHER_PROFILE_DOC), {
+        // An invite may have created the profile while the application waited: keep GCash details saved since then.
+        if (!gcashSnap.exists) {
+          const gcash: PhotographerGcash = { gcashName: app.gcashName, gcashNumber: app.gcashNumber, qrPath: null };
+          tx.set(gcashRef, gcash);
+        }
+        tx.set(privateRef.doc(PHOTOGRAPHER_PROFILE_DOC), {
           email: app.email,
           invitedBy: admin.uid,
           invitedAt: FieldValue.serverTimestamp(),

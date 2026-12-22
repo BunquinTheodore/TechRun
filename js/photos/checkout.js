@@ -145,8 +145,8 @@ export function createCart(eventId, onChange) {
 /** Builds the buyer's order page link from the id and token (never from server supplied HTML). */
 export function orderPageHref(orderId, token, base = window.location.href) {
   const url = new URL("order.html", base);
-  url.searchParams.set("id", orderId);
-  url.searchParams.set("t", token);
+  // The fragment is never sent to a server, so the token stays out of request logs.
+  url.hash = new URLSearchParams({ id: orderId, t: token }).toString();
   return url.href;
 }
 

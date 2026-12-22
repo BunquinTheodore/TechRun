@@ -26,6 +26,8 @@ export const COLLECTIONS = {
 export const PHOTOGRAPHER_PRIVATE_SUBCOLLECTION = "private";
 /** Document id inside photographers/{uid}/private/. */
 export const PHOTOGRAPHER_PROFILE_DOC = "profile";
+/** photographers/{uid}/private/gcash: payout details, readable by that photographer only. */
+export const PHOTOGRAPHER_GCASH_DOC = "gcash";
 
 /** Subcollection under photos/{photoId} holding server only data. */
 export const PHOTO_PRIVATE_SUBCOLLECTION = "private";
@@ -127,20 +129,25 @@ export interface PhotoPrivate {
   pipelineError?: string | null;
 }
 
-/* ---------- photographers/{uid} (public read) ---------- */
+/* ---------- photographers/{uid} (read by that photographer and admins) ---------- */
 
-/** Public profile: exactly these fields. Contact data lives in photographers/{uid}/private/profile. */
+/** Profile: exactly these fields. Contact and payout data live under photographers/{uid}/private/. */
 export interface PhotographerDoc {
   name: string;
   /** Credit line shown on photos, for example "Photo by Juan Dela Cruz". */
   credit: string;
   /** storage.rules and the upload trigger refuse uploads unless this is true. */
   active: boolean;
+}
+
+/* ---------- photographers/{uid}/private/gcash (that photographer only; buyers get it through getOrder) ---------- */
+
+export interface PhotographerGcash {
   /** GCash account name shown to buyers. null until the photographer saves a GCash profile. */
   gcashName: string | null;
   /** GCash mobile number, normalised to 09XXXXXXXXX. */
   gcashNumber: string | null;
-  /** Storage path of the GCash QR image (qr/{uid}.png|jpg|webp, public read), or null. */
+  /** Storage path of the GCash QR image (qr/{uid}/{uuid}.png|jpg|webp), or null. */
   qrPath: string | null;
 }
 
@@ -208,7 +215,7 @@ export interface OrderDoc {
    * emails). reviewOrder adds one so the approve or reject email can carry a working link; old links keep working.
    */
   accessTokenHashes: string[];
-  /** receipts/{orderId}/{file}, set by submitReceipt. */
+  /** receipts/{orderId}/receipt-{1..5}, set by submitReceipt. */
   receiptPath: string | null;
   /** 13 digit GCash reference number, set by submitReceipt. */
   gcashRef: string | null;
@@ -253,7 +260,7 @@ export interface CreatedOrder {
   code: string;
   /** Plain access token. Shown once; the order page link carries it. */
   token: string;
-  /** Site relative link: photos/order.html?id={orderId}&t={token}. */
+  /** Site relative link: photos/order.html#id={orderId}&t={token}. */
   url: string;
   photographerName: string;
   amount: Pesos;
@@ -305,7 +312,7 @@ export interface GetOrderResponse {
 export interface SubmitReceiptRequest extends OrderAccessRequest {
   /** 13 digits; spaces are ignored. */
   gcashRef: string;
-  /** receipts/{orderId}/{file}, already uploaded by the order page. */
+  /** receipts/{orderId}/receipt-{1..5}, already uploaded by the order page. */
   receiptPath: string;
 }
 export interface SubmitReceiptResponse {
@@ -341,7 +348,7 @@ export interface SaveGcashProfileRequest {
   gcashName: string;
   /** 09XXXXXXXXX or +639XXXXXXXXX (spaces and dashes ignored). */
   gcashNumber: string;
-  /** qr/{uid}.png|jpg|webp already uploaded, or null to keep none. */
+  /** qr/{uid}/{uuid}.png|jpg|webp already uploaded, or null to keep none. */
   qrPath: string | null;
 }
 export interface SaveGcashProfileResponse {
@@ -469,13 +476,13 @@ export function thumbPath(eventId: string, photoId: string): string {
 export function scanPath(eventId: string, photoId: string): string {
   return `${STORAGE_PREFIX.scans}/${eventId}/${photoId}.jpg`;
 }
-/** receipts/{orderId}/{fileName} (buyer upload, readable by the order's photographer). */
+/** receipts/{orderId}/ prefix (buyer uploads, readable by the order's photographer). */
 export function receiptPathPrefix(orderId: string): string {
   return `${STORAGE_PREFIX.receipts}/${orderId}/`;
 }
-/** qr/{uid}.{ext} (photographer upload, public read). */
-export function qrPath(uid: string, ext: string): string {
-  return `${STORAGE_PREFIX.qr}/${uid}.${ext.toLowerCase()}`;
+/** qr/{uid}/{name}.{ext} (photographer upload, name is a random UUID). */
+export function qrPath(uid: string, name: string, ext: string): string {
+  return `${STORAGE_PREFIX.qr}/${uid}/${name}.${ext.toLowerCase()}`;
 }
 
 /** verification/{uid}/{slot} (applicant upload, admin read, deleted on a final decision). */

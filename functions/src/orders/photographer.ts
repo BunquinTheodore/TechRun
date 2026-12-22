@@ -11,6 +11,8 @@ import { hashToken, MAX_TOKEN_HASHES, newAccessToken } from "../lib/tokens";
 import { invalid, requireId, requireText } from "../lib/validate";
 import {
   COLLECTIONS,
+  PHOTOGRAPHER_GCASH_DOC,
+  PHOTOGRAPHER_PRIVATE_SUBCOLLECTION,
   type OrderDoc,
   type PhotographerDoc,
   type ReviewOrderRequest,
@@ -86,7 +88,7 @@ export const saveGcashProfile = onCall<SaveGcashProfileRequest, Promise<SaveGcas
 
     let qrPath: string | null = null;
     if (data.qrPath !== null && data.qrPath !== undefined && data.qrPath !== "") {
-      if (!isQrPathFor(caller.uid, data.qrPath)) invalid("qrPath must be qr/{your uid}.png, .jpg or .webp");
+      if (!isQrPathFor(caller.uid, data.qrPath)) invalid("qrPath must be a .png, .jpg or .webp image under qr/{your uid}/");
       const info = await objectInfo(data.qrPath);
       if (!info) invalid("Upload the QR image first.");
       if (info.size <= 0 || info.size > MAX_QR_BYTES) invalid("The QR image must be 5 MB or smaller.");
@@ -102,7 +104,7 @@ export const saveGcashProfile = onCall<SaveGcashProfileRequest, Promise<SaveGcas
       if ((snap.data() as Partial<PhotographerDoc>).active !== true) {
         throw new HttpsError("permission-denied", "Your photographer access is off, so your GCash details cannot change.");
       }
-      tx.update(ref, { gcashName, gcashNumber, qrPath });
+      tx.set(ref.collection(PHOTOGRAPHER_PRIVATE_SUBCOLLECTION).doc(PHOTOGRAPHER_GCASH_DOC), { gcashName, gcashNumber, qrPath });
     });
     logger.info("gcash profile saved", { uid: caller.uid, hasQr: qrPath !== null });
     return { gcashName, gcashNumber, qrPath };

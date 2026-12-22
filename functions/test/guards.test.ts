@@ -26,21 +26,23 @@ describe("clientIp", () => {
 });
 
 describe("isPayablePhotographer", () => {
-  const ok = { active: true, gcashName: "Juan Dela Cruz", gcashNumber: "09171234567" };
+  const ok = { gcashName: "Juan Dela Cruz", gcashNumber: "09171234567" };
+  const on = { active: true };
 
   it("accepts an active photographer with GCash details", () => {
-    expect(isPayablePhotographer(ok)).toBe(true);
+    expect(isPayablePhotographer(on, ok)).toBe(true);
   });
 
   it("refuses a revoked photographer even with GCash details", () => {
-    expect(isPayablePhotographer({ ...ok, active: false })).toBe(false);
-    expect(isPayablePhotographer({ gcashName: ok.gcashName, gcashNumber: ok.gcashNumber })).toBe(false);
+    expect(isPayablePhotographer({ active: false }, ok)).toBe(false);
+    expect(isPayablePhotographer({}, ok)).toBe(false);
   });
 
   it("refuses missing GCash details or a missing profile", () => {
-    expect(isPayablePhotographer({ ...ok, gcashName: null })).toBe(false);
-    expect(isPayablePhotographer({ ...ok, gcashNumber: "" })).toBe(false);
-    expect(isPayablePhotographer(undefined)).toBe(false);
+    expect(isPayablePhotographer(on, { ...ok, gcashName: null })).toBe(false);
+    expect(isPayablePhotographer(on, { ...ok, gcashNumber: "" })).toBe(false);
+    expect(isPayablePhotographer(on, undefined)).toBe(false);
+    expect(isPayablePhotographer(undefined, ok)).toBe(false);
   });
 });
 

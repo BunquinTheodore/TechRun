@@ -55,7 +55,10 @@ function serveStatic() {
 
 const java = process.argv.includes("--static") ? 0 : javaVersion();
 if (java >= MIN_JAVA) {
-  if (!existsSync(join(ROOT, "functions", "node_modules"))) run("npm --prefix functions ci");
+  // Install when missing, or when the lock file changed since the last install (after a pull).
+  const installed = join(ROOT, "functions", "node_modules", ".package-lock.json");
+  const lock = join(ROOT, "functions", "package-lock.json");
+  if (!existsSync(installed) || statSync(installed).mtimeMs < statSync(lock).mtimeMs) run("npm --prefix functions ci");
   run("npm --prefix functions run build");
   const child = spawn("npx --yes firebase-tools@16 emulators:start --project techrun-2027", { cwd: ROOT, stdio: "inherit", shell: true });
   // Ctrl+C reaches the emulators too; wait for them to shut down cleanly.
