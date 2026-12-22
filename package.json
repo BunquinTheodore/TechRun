@@ -1,0 +1,11 @@
+{
+  "name": "techrun",
+  "private": true,
+  "description": "TechRun 2027 site. Static pages, no build step; the backend lives in functions/.",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:static": "node scripts/dev.mjs --static",
+    "test": "node --test tests/*.test.mjs"
+  }
+}

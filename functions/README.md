@@ -55,9 +55,11 @@ declined. If that delete fails, the admin page says so and the function logs `ap
 
 ## Local emulators with sample data
 
+From the repo root, `npm install` once, then `npm run dev` (http://localhost:5000). The emulators need Java 25 or
+newer; without it `npm run dev` serves the pages only.
+
 ```sh
-npm run build
-firebase emulators:start --project techrun-2027          # from the repo root
+npm run dev                                              # from the repo root
 # in another terminal, from functions/:
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 \
 FIREBASE_STORAGE_EMULATOR_HOST=127.0.0.1:9199 node scripts/seed-emulator.mjs
