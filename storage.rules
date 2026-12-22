@@ -7,6 +7,8 @@ rules_version = '2';
 //   thumbs/{eventId}/{photoId}.jpg             public read
 //   receipts/{orderId}/{file}                  buyer GCash receipt, create only, read by the order's photographer
 //   qr/{uid}.{png|jpg|webp}                    photographer GCash QR, public read
+//   verification/{uid}/{id|selfie}             applicant ID check, admin read only, deleted after the decision
+//   portfolio/{uid}/{1..6}                     applicant sample photos, read by the applicant and admins
 // Cross service reads below use the Storage service's own access to Firestore; firestore.rules do not apply to them.
 service firebase.storage {
   match /b/{bucket}/o {
@@ -78,6 +80,29 @@ service firebase.storage {
         && fileName.split('[.]')[0] == request.auth.uid
         && isImage(5 * 1024 * 1024);
       allow delete: if isActivePhotographer() && fileName.split('[.]')[0] == request.auth.uid;
+    }
+
+    // Applicants (any account with a verified email) fill fixed slots, so one account can store at most eight files.
+    // Locked while an admin reviews and after the decision (functions/src/applications/logic.ts canSubmit).
+    function isOpenApplicant(uid) {
+      let app = /databases/(default)/documents/photographerApplications/$(uid);
+      return signedIn()
+        && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && (!firestore.exists(app) || firestore.get(app).data.status == 'changes_requested');
+    }
+
+    // Government ID and selfie. Not even the applicant can read them back.
+    match /verification/{uid}/{slot} {
+      allow read: if signedIn() && request.auth.token.admin == true;
+      allow create, update: if slot in ['id', 'selfie'] && isImage(10 * 1024 * 1024) && isOpenApplicant(uid);
+      allow delete: if false;
+    }
+
+    match /portfolio/{uid}/{slot} {
+      allow read: if signedIn() && (request.auth.uid == uid || request.auth.token.admin == true);
+      allow create, update: if slot.matches('^[1-6]$') && isImage(10 * 1024 * 1024) && isOpenApplicant(uid);
+      allow delete: if false;
     }
 
     match /{allPaths=**} {

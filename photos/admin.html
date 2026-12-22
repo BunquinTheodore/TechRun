@@ -20,6 +20,13 @@
     @media (min-width: 640px) { .ad-review { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (min-width: 1000px) { .ad-review { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     .ad-review .ph-card > a { cursor: zoom-in; }
+    .ad-apps { display: grid; gap: 16px; margin: 16px 0 0; padding: 0; list-style: none; }
+    .ad-apps .ad-panel { display: grid; gap: 16px; }
+    .ad-apps h3 { margin: 0; font-size: 22px; overflow-wrap: anywhere; }
+    .ad-files { display: flex; flex-wrap: wrap; gap: 12px; }
+    .ad-files figure { margin: 0; }
+    .ad-files img { height: 200px; width: auto; max-width: 100%; border-radius: var(--ph-radius); }
+    .ad-files figcaption { color: var(--ph-dim); font-size: 13px; }
     .ad-tag { display: grid; gap: 10px; padding: 0 10px 12px; }
     .ad-tag .ph-input { min-height: 40px; padding: 8px 10px; }
     .ad-tag .ph-chip { cursor: pointer; background: transparent; color: inherit; }
@@ -42,7 +49,7 @@
 
   <main class="ph-main ph-wrap">
     <h1 class="ph-title">Photo admin</h1>
-    <p class="ph-lead">Setup only: registered bibs, photographer invites and the manual tagging queue. Orders are handled by each photographer on their own dashboard.</p>
+    <p class="ph-lead">Setup only: registered bibs, photographer applications and invites, and the manual tagging queue. Orders are handled by each photographer on their own dashboard.</p>
 
     <div id="config-note" class="ph-note warn ph-hidden" role="status">
       <strong>Not connected yet.</strong> The Firebase web config is still a placeholder in js/photos/firebase.js.
@@ -78,6 +85,16 @@
           </div>
           <button id="reload-events" class="ph-btn" type="button">Reload</button>
         </div>
+      </section>
+
+      <section class="ph-section" aria-labelledby="apps-h">
+        <div class="ph-row" style="justify-content: space-between; align-items: center;">
+          <h2 id="apps-h" class="ph-h2">Photographer applications</h2>
+          <button id="apps-refresh" class="ph-btn small" type="button">Refresh</button>
+        </div>
+        <p class="ph-lead">Check that the name, ID, selfie and GCash name belong to the same person. Approving gives upload access right away. Approving or declining deletes the ID and selfie.</p>
+        <ul id="apps" class="ad-apps"></ul>
+        <p id="apps-empty" class="ph-empty ph-hidden">No applications waiting.</p>
       </section>
 
       <div class="ad-grid2 ph-section">
@@ -139,5 +156,6 @@
   </footer>
 
   <script type="module" src="../js/photos/admin.js"></script>
+  <script type="module" src="../js/photos/applications.js"></script>
 </body>
 </html>

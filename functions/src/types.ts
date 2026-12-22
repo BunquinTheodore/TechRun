@@ -12,6 +12,8 @@ export const COLLECTIONS = {
   photos: "photos",
   orders: "orders",
   photographers: "photographers",
+  /** photographerApplications/{uid}: sign ups from photographers/index.html (read by the applicant and admins). */
+  applications: "photographerApplications",
   /** gcashRefs/{13 digit ref}: which orders used a GCash reference number (server only). */
   gcashRefs: "gcashRefs",
   /** Outgoing email queue read by the Firebase Trigger Email extension (server only). */
@@ -148,6 +150,39 @@ export interface PhotographerPrivateProfile {
   email: string;
   invitedBy: string;
   invitedAt: Timestamp;
+}
+
+/* ---------- photographerApplications/{uid} (read by the applicant and admins) ---------- */
+
+/** submitted waits for an admin; changes_requested goes back to the applicant; the other two are final. */
+export type ApplicationStatus = "submitted" | "changes_requested" | "approved" | "rejected";
+export type ApplicationAction = "approve" | "request_changes" | "reject";
+
+/** Government ID kinds. js/photographers/form.js shows the same list. */
+export const ID_TYPES = ["national_id", "drivers_license", "passport", "umid", "prc", "postal", "other"] as const;
+/** File slots under verification/{uid}/. Fixed names, so one account can never store more than these. */
+export const VERIFICATION_SLOTS = ["id", "selfie"] as const;
+/** File slots under portfolio/{uid}/. */
+export const SAMPLE_SLOTS = ["1", "2", "3", "4", "5", "6"] as const;
+
+export interface ApplicationDoc {
+  /** Verified email of the account that applied. */
+  email: string;
+  /** Legal name, compared with the ID. Never made public. */
+  fullName: string;
+  /** Public name and photo credit once approved. */
+  displayName: string;
+  idType: string;
+  links: string[];
+  sampleSlots: string[];
+  gcashName: string;
+  gcashNumber: string;
+  status: ApplicationStatus;
+  /** What the organisers wrote with a rejection or a request for changes. */
+  reviewNote: string | null;
+  consentAt: Timestamp;
+  submittedAt: Timestamp;
+  reviewedAt: Timestamp | null;
 }
 
 /* ---------- orders/{orderId} (read by its photographer only) ---------- */
@@ -315,6 +350,36 @@ export interface SaveGcashProfileResponse {
   qrPath: string | null;
 }
 
+/* ---------- callable contracts: photographer applications ---------- */
+
+export interface SubmitApplicationRequest {
+  fullName: string;
+  displayName: string;
+  idType: string;
+  links: string[];
+  /** Slots already uploaded to portfolio/{uid}/. */
+  sampleSlots: string[];
+  gcashName: string;
+  gcashNumber: string;
+  consent: boolean;
+}
+export interface SubmitApplicationResponse {
+  status: "submitted";
+}
+
+export interface ReviewApplicationRequest {
+  uid: string;
+  action: ApplicationAction;
+  /** Shown to the applicant. Required unless approving. */
+  note?: string;
+}
+export interface ReviewApplicationResponse {
+  uid: string;
+  status: ApplicationStatus;
+  /** False when the ID photos could not be deleted after a final decision and need deleting by hand. */
+  filesDeleted: boolean;
+}
+
 /* ---------- callable contracts: admin and tagging ---------- */
 
 export interface InvitePhotographerRequest {
@@ -372,6 +437,8 @@ export const STORAGE_PREFIX = {
   scans: "scans",
   receipts: "receipts",
   qr: "qr",
+  verification: "verification",
+  portfolio: "portfolio",
 } as const;
 
 export type PhotoStorageKind = "originals" | "previews" | "thumbs" | "scans";
@@ -409,6 +476,15 @@ export function receiptPathPrefix(orderId: string): string {
 /** qr/{uid}.{ext} (photographer upload, public read). */
 export function qrPath(uid: string, ext: string): string {
   return `${STORAGE_PREFIX.qr}/${uid}.${ext.toLowerCase()}`;
+}
+
+/** verification/{uid}/{slot} (applicant upload, admin read, deleted on a final decision). */
+export function verificationPath(uid: string, slot: string): string {
+  return `${STORAGE_PREFIX.verification}/${uid}/${slot}`;
+}
+/** portfolio/{uid}/{slot} (applicant upload, read by the applicant and admins). */
+export function portfolioPath(uid: string, slot: string): string {
+  return `${STORAGE_PREFIX.portfolio}/${uid}/${slot}`;
 }
 
 export interface ParsedStoragePath {

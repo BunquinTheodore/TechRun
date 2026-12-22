@@ -117,3 +117,19 @@ export function siteOrigin(env: NodeJS.ProcessEnv = process.env): string {
   const projectId = env.GCLOUD_PROJECT ?? env.GCP_PROJECT ?? "techrun-2027";
   return `https://${projectId}.web.app`;
 }
+
+/* ---------- photographer applications ---------- */
+
+/** Gets an email for every new application. */
+export const ORGANISER_EMAIL = "techrun.contactus@gmail.com";
+
+/** submitApplication calls allowed per client IP per hour. */
+export const APPLICATIONS_LIMIT_PER_IP_HOUR = 20;
+/** submitApplication calls allowed per hour across everyone (each one emails the organisers). */
+export const APPLICATIONS_LIMIT_GLOBAL_HOUR = 100;
+
+/** Photographer onboarding page. PHOTOGRAPHERS_URL (functions .env) is the subdomain origin; without it, the main site. */
+export function photographersUrl(env: NodeJS.ProcessEnv = process.env): string {
+  const origin = env.PHOTOGRAPHERS_URL ? env.PHOTOGRAPHERS_URL.replace(/\/+$/, "") : siteOrigin(env);
+  return `${origin}/photographers/`;
+}

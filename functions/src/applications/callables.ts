@@ -1,0 +1,166 @@
+// Photographer applications (photographers/index.html and the queue on photos/admin.html).
+// submitApplication: any signed in account with a verified email. reviewApplication: admins only.
+// The ID and selfie are personal data: only admins can read them, and a final decision deletes them.
+import { FieldValue } from "firebase-admin/firestore";
+import { logger } from "firebase-functions/v2";
+import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { setPhotographerPhotoStatus } from "../admin";
+import {
+  APPLICATIONS_LIMIT_GLOBAL_HOUR,
+  APPLICATIONS_LIMIT_PER_IP_HOUR,
+  MAX_REJECT_REASON_CHARS,
+  ORGANISER_EMAIL,
+  REGION,
+  photographersUrl,
+  siteOrigin,
+} from "../config";
+import { auth, bucket, db } from "../firebase";
+import { callerOf, requireAdmin } from "../lib/authz";
+import { clientIp, consumeRateLimit, HOUR_MS } from "../lib/rateLimit";
+import { invalid, requireEmail, requireId, requireText } from "../lib/validate";
+import { objectInfo } from "../orders/access";
+import { applicationDecisionMail, applicationReceivedMail, queueMail } from "../orders/emails";
+import {
+  COLLECTIONS,
+  PHOTOGRAPHER_PRIVATE_SUBCOLLECTION,
+  PHOTOGRAPHER_PROFILE_DOC,
+  VERIFICATION_SLOTS,
+  portfolioPath,
+  verificationPath,
+  type ApplicationDoc,
+  type PhotographerDoc,
+  type ReviewApplicationRequest,
+  type ReviewApplicationResponse,
+  type SubmitApplicationRequest,
+  type SubmitApplicationResponse,
+} from "../types";
+import { canSubmit, parseApplication, STATUS_AFTER } from "./logic";
+
+/* ---------- submitApplication ---------- */
+
+export const submitApplication = onCall<SubmitApplicationRequest, Promise<SubmitApplicationResponse>>(
+  { region: REGION },
+  async (request) => {
+    const { uid } = callerOf(request);
+    if (request.auth?.token.email_verified !== true) throw new HttpsError("permission-denied", "Verify your email address first.");
+    const email = requireEmail(request.auth.token.email);
+    const fields = parseApplication(request.data);
+
+    const firestore = db();
+    const ip = clientIp(request.rawRequest.headers["x-forwarded-for"], request.rawRequest.ip);
+    const allowed =
+      (await consumeRateLimit(firestore, { scope: "applications:ip", subject: ip, limit: APPLICATIONS_LIMIT_PER_IP_HOUR, windowMs: HOUR_MS })) &&
+      (await consumeRateLimit(firestore, { scope: "applications:global", subject: "all", limit: APPLICATIONS_LIMIT_GLOBAL_HOUR, windowMs: HOUR_MS }));
+    if (!allowed) throw new HttpsError("resource-exhausted", "Too many applications right now. Try again in an hour.");
+
+    // storage.rules already checked type and size; here only that every file the application names is there.
+    const paths = [
+      ...VERIFICATION_SLOTS.map((slot) => verificationPath(uid, slot)),
+      ...fields.sampleSlots.map((slot) => portfolioPath(uid, slot)),
+    ];
+    const found = await Promise.all(paths.map(objectInfo));
+    if (found.some((info) => info === null)) {
+      throw new HttpsError("failed-precondition", "A photo is missing. Choose your ID, selfie and samples again.");
+    }
+
+    const ref = firestore.collection(COLLECTIONS.applications).doc(uid);
+    await firestore.runTransaction(async (tx) => {
+      const [current, photographer] = await Promise.all([
+        tx.get(ref),
+        tx.get(firestore.collection(COLLECTIONS.photographers).doc(uid)),
+      ]);
+      if (photographer.exists) throw new HttpsError("failed-precondition", "This account already has a photographer profile.");
+      if (!canSubmit((current.data() as ApplicationDoc | undefined)?.status)) {
+        throw new HttpsError("failed-precondition", "Your application was already sent.");
+      }
+      tx.set(ref, {
+        ...fields,
+        email,
+        status: "submitted",
+        reviewNote: null,
+        consentAt: FieldValue.serverTimestamp(),
+        submittedAt: FieldValue.serverTimestamp(),
+        reviewedAt: null,
+      });
+      queueMail(firestore, tx, applicationReceivedMail(ORGANISER_EMAIL, { fullName: fields.fullName, link: `${siteOrigin()}/photos/admin.html` }));
+    });
+    logger.info("photographer application submitted", { uid });
+    return { status: "submitted" };
+  },
+);
+
+/* ---------- reviewApplication ---------- */
+
+async function deleteFolder(prefix: string): Promise<boolean> {
+  try {
+    await bucket().deleteFiles({ prefix });
+    return true;
+  } catch (err) {
+    logger.error("application files not deleted", { prefix, error: err instanceof Error ? err.message : String(err) });
+    return false;
+  }
+}
+
+export const reviewApplication = onCall<ReviewApplicationRequest, Promise<ReviewApplicationResponse>>(
+  { region: REGION },
+  async (request) => {
+    const admin = requireAdmin(request);
+    const data = (request.data ?? {}) as Partial<ReviewApplicationRequest>;
+    const uid = requireId(data.uid, "uid");
+    const action = data.action;
+    if (action !== "approve" && action !== "request_changes" && action !== "reject") invalid("Unknown action.");
+    const note = action === "approve" ? null : requireText(data.note, "A note to the applicant", MAX_REJECT_REASON_CHARS);
+
+    const firestore = db();
+    const ref = firestore.collection(COLLECTIONS.applications).doc(uid);
+    const requireSubmitted = (app: ApplicationDoc | undefined): ApplicationDoc => {
+      if (!app) throw new HttpsError("not-found", "Application not found.");
+      if (app.status !== "submitted") throw new HttpsError("failed-precondition", "This application was already reviewed.");
+      return app;
+    };
+
+    if (action === "approve") {
+      requireSubmitted((await ref.get()).data() as ApplicationDoc | undefined);
+      // Claim first: it grants nothing without the active photographers/{uid} doc written below, and a failure
+      // here leaves the application in the queue so the admin can simply try again.
+      const user = await auth().getUser(uid);
+      await auth().setCustomUserClaims(uid, { ...(user.customClaims ?? {}), photographer: true });
+    }
+
+    const status = STATUS_AFTER[action];
+    await firestore.runTransaction(async (tx) => {
+      const photographerRef = firestore.collection(COLLECTIONS.photographers).doc(uid);
+      const [snap, photographer] = await Promise.all([tx.get(ref), tx.get(photographerRef)]);
+      const app = requireSubmitted(snap.data() as ApplicationDoc | undefined);
+      if (action === "approve") {
+        // An invite may have created the profile while the application waited: keep GCash details saved there.
+        const saved = photographer.data() as Partial<PhotographerDoc> | undefined;
+        const hasGcash = Boolean(saved?.gcashName && saved.gcashNumber);
+        const profile: PhotographerDoc = {
+          name: app.displayName,
+          credit: `Photo by ${app.displayName}`,
+          active: true,
+          gcashName: hasGcash ? saved!.gcashName! : app.gcashName,
+          gcashNumber: hasGcash ? saved!.gcashNumber! : app.gcashNumber,
+          qrPath: saved?.qrPath ?? null,
+        };
+        tx.set(photographerRef, profile);
+        tx.set(photographerRef.collection(PHOTOGRAPHER_PRIVATE_SUBCOLLECTION).doc(PHOTOGRAPHER_PROFILE_DOC), {
+          email: app.email,
+          invitedBy: admin.uid,
+          invitedAt: FieldValue.serverTimestamp(),
+        });
+      }
+      tx.update(ref, { status, reviewNote: note, reviewedAt: FieldValue.serverTimestamp() });
+      queueMail(firestore, tx, applicationDecisionMail(app.email, { action, note, link: photographersUrl() }));
+    });
+
+    let filesDeleted = true;
+    if (action !== "request_changes") filesDeleted = await deleteFolder(`${verificationPath(uid, "")}`);
+    if (action === "reject") filesDeleted = (await deleteFolder(`${portfolioPath(uid, "")}`)) && filesDeleted;
+    // Same as a re-invite: photos hidden by an earlier revoke go back on sale.
+    if (action === "approve") await setPhotographerPhotoStatus(firestore, uid, "withdrawn", "tagged");
+    logger.info("photographer application reviewed", { uid, status, filesDeleted, by: admin.uid });
+    return { uid, status, filesDeleted };
+  },
+);

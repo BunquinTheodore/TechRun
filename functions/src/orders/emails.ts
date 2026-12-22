@@ -2,7 +2,7 @@
 // extension, which watches mail/ and expects { to, message: { subject, text, html } }.
 import type { Firestore, Transaction, WriteBatch } from "firebase-admin/firestore";
 import { CURRENCY, EVENT_DISPLAY_NAME } from "../config";
-import { COLLECTIONS, type MailDoc, type Pesos } from "../types";
+import { COLLECTIONS, type ApplicationAction, type MailDoc, type Pesos } from "../types";
 
 export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
@@ -87,6 +87,32 @@ export function orderRejectedMail(to: string, input: { code: string; reason: str
     { text: `The photographer could not confirm your payment for order ${input.code}.` },
     { text: `Reason: ${input.reason}` },
     { text: "You can upload a corrected receipt on the order page.", link: { href: input.link, label: `Open order ${input.code}` } },
+  ]);
+}
+
+/** Sent to the organisers when a photographer applies. */
+export function applicationReceivedMail(to: string, input: { fullName: string; link: string }): MailDoc {
+  return compose(to, `Photographer application: ${input.fullName}`, [
+    { text: `${input.fullName} applied to be a ${EVENT_DISPLAY_NAME} photographer.`, link: { href: input.link, label: "Review applications" } },
+  ]);
+}
+
+/** Sent to the applicant when an admin decides. */
+export function applicationDecisionMail(to: string, input: { action: ApplicationAction; note: string | null; link: string }): MailDoc {
+  if (input.action === "approve") {
+    return compose(to, `You are a ${EVENT_DISPLAY_NAME} photographer`, [
+      { text: "Your application is approved. Sign in with this email address to upload your photos and see your orders.", link: { href: input.link, label: "Open my photographer page" } },
+    ]);
+  }
+  if (input.action === "request_changes") {
+    return compose(to, `Your ${EVENT_DISPLAY_NAME} photographer application needs a change`, [
+      { text: `The organisers wrote: ${input.note ?? ""}` },
+      { text: "Update your application and send it again.", link: { href: input.link, label: "Update my application" } },
+    ]);
+  }
+  return compose(to, `Your ${EVENT_DISPLAY_NAME} photographer application`, [
+    { text: "Thank you for applying. We cannot take you on as a photographer this time." },
+    { text: `The organisers wrote: ${input.note ?? ""}` },
   ]);
 }
 

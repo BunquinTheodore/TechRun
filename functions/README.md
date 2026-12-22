@@ -34,6 +34,25 @@ per photographer GCash orders, and the admin setup callables. Settings live in `
     `firebase deploy --only hosting`. Wait for the indexes and the TTL policies on `orders.expireAt` and
     `rateLimits.expireAt` before announcing.
 
+## Photographer onboarding subdomain
+
+`photographers/index.html` takes applications: name, government ID and selfie, portfolio, GCash details. Admins decide
+in the queue on `photos/admin.html`. Approval creates the photographer, and the page links to `photos/upload.html`.
+The page also works at `/photographers/` on the main site, so it can be tested before the subdomain exists.
+
+1. Vercel > Project > Settings > Domains: add `photographers.<domain>` and create the DNS record it shows.
+   `vercel.json` sends the root of any `photographers.*` host to the onboarding page.
+2. Firebase console > Authentication > Settings > Authorized domains: add the subdomain, or sign in fails.
+   If the web API key has HTTP referrer limits, add it there too.
+3. `functions/.env`: `PHOTOGRAPHERS_URL=https://photographers.<domain>` for the links in decision emails.
+4. Deploy the Firestore rules and indexes, the Storage rules and the functions (setup step 10).
+5. Files from people who upload an ID but never finish applying are not deleted by a decision. Add a lifecycle rule
+   to the default Storage bucket: delete objects with prefix `verification/` older than 30 days. An application
+   left waiting longer than that loses its ID photos, so review before then or ask for new ones.
+
+`verification/{uid}/` (ID and selfie) is readable by admins only and deleted when an application is approved or
+declined. If that delete fails, the admin page says so and the function logs `application files not deleted`.
+
 ## Local emulators with sample data
 
 ```sh
