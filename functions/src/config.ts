@@ -120,7 +120,7 @@ export const DOWNLOAD_URL_TTL_MS = 60 * 60 * 1000;
 export const MAX_REJECT_REASON_CHARS = 300;
 
 /**
- * Require Firebase App Check on the public order callables. Off until the reCAPTCHA Enterprise site key is set
+ * Require Firebase App Check on the public search and order callables. Off until the reCAPTCHA Enterprise site key is set
  * in js/photos/firebase.js; turn both on together, or every buyer call fails.
  */
 export const ENFORCE_APP_CHECK = false;

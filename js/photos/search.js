@@ -1,19 +1,20 @@
 // Runner photo search (photos/index.html): bib search, watermarked grid, lightbox, cart and checkout.
-// Reads only public data: events/{id} and photos where bibs array-contains the bib. Checkout calls createOrders,
+// Reads the public events, and asks the server for the photos of one bib (searchPhotos). Checkout calls createOrders,
 // which splits the cart into one GCash order per photographer (PHP 150 per photo).
 import {
-  collection, query, where, orderBy, limit, startAfter, getDocs,
+  collection, getDocs,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { ref, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { db, storage, EVENT_ID, IS_CONFIGURED, USING_EMULATORS } from "./firebase.js";
 import {
   CONTACT_EMAIL, MAX_PHOTOS_PER_ORDER, PRICE_PER_PHOTO, STATUS_LABELS, el, setNote, plural, formatPeso, createCart,
   validateEmail, validateName, createOrders, checkoutErrorMessage, unavailablePhotoIds, readSavedOrders,
-  orderPageHref, forgetOrderLink,
+  orderPageHref, forgetOrderLink, findPhotos,
 } from "./checkout.js";
 
 /** Bib format accepted by the form. TBA: must match functions/src/config.ts BIB_PATTERN once confirmed. */
 const BIB_PATTERN = /^\d{3,5}$/;
+/** Must match functions/src/config.ts SEARCH_PAGE_SIZE. */
 const PAGE_SIZE = 48;
 const TIME_ZONE = "Asia/Manila";
 
@@ -41,7 +42,7 @@ let cart = createCart(EVENT_ID, renderCart);
 /* ---------- formatting ---------- */
 
 const timeFormat = new Intl.DateTimeFormat("en-PH", { timeZone: TIME_ZONE, hour: "numeric", minute: "2-digit" });
-const toDate = (ts) => (ts && typeof ts.toDate === "function" ? ts.toDate() : null);
+const toDate = (iso) => (iso ? new Date(iso) : null);
 const photoTime = (photo) => {
   const date = toDate(photo.takenAt) || toDate(photo.uploadedAt);
   return date ? timeFormat.format(date) : "";
@@ -134,17 +135,12 @@ async function fetchPage() {
   ui.grid.setAttribute("aria-busy", "true");
   if (!state.photos.length) setStatus(`Searching for bib ${state.bib}...`);
 
-  // Filtered on the server so paging and the empty state only count photos a buyer can actually see.
-  const constraints = [where("bibs", "array-contains", state.bib), where("status", "==", "tagged")];
-  if (state.events.length > 1) constraints.push(where("eventId", "==", state.eventId));
-  constraints.push(orderBy("takenAt", "desc"), limit(PAGE_SIZE));
-  if (state.lastDoc) constraints.push(startAfter(state.lastDoc));
+  const page = { bib: state.bib, eventId: state.events.length > 1 ? state.eventId : null, after: state.lastDoc?.id };
 
   try {
-    const snap = await getDocs(query(collection(db, "photos"), ...constraints));
+    const snap = await findPhotos(page);
     if (seq !== state.seq) return;
     const fresh = snap.docs
-      .map((d) => ({ id: d.id, ...d.data() }))
       .filter((p) => p.thumbPath);
     state.lastDoc = snap.docs[snap.docs.length - 1] || state.lastDoc;
     state.hasMore = snap.docs.length === PAGE_SIZE;

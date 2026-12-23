@@ -4,6 +4,7 @@ import "./globalOptions";
 
 ensureApp();
 
+export { searchPhotos } from "./photos/search";
 export { onPhotoUploaded } from "./pipeline/onPhotoUploaded";
 export { createOrders, getOrder, submitReceipt, getDownloads } from "./orders/buyer";
 export { reviewOrder, saveGcashProfile } from "./orders/photographer";
