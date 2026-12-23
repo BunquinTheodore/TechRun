@@ -1,5 +1,6 @@
 // Waitlist: the hero's "Join the waitlist" button opens a dialog that posts to freewaitlists.com.
 import { TOUCH, esc, isCalm } from "./scenes/util.js";
+import { roadRunner } from "./runner.js";
 
 // The pure helpers (validate, payload, response) are exported for the tests in tests/waitlist.test.mjs.
 
@@ -56,9 +57,7 @@ export async function joinWaitlist(endpoint, fields, source, fetchImpl = fetch) 
 /* ---------- dialog ---------- */
 
 const OFFLINE = "You're offline. Connect to the internet and try again.";
-const DASH_MS = 260;           // the runner crosses the rest of the button once the answer is in
 const CROSS = `<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 3l14 14M17 3L3 17" fill="none" stroke="currentColor" stroke-width="3"/></svg>`;
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 // The runner stands on the top edge of the button: it runs while the email is on its way, and in the last view it runs
 // in and stops at the start line (or already stands there when the email was on the list before).
@@ -100,11 +99,10 @@ export function initWaitlist({ C, onOpen = () => {}, onClose = () => {} }) {
   document.body.appendChild(dlg);
 
   const $ = (sel) => dlg.querySelector(sel);
-  const form = $(".wl-form"), err = $(".wl-err"), road = form.querySelector(".wl-road"), runner = form.querySelector(".wl-runner");
+  const form = $(".wl-form"), err = $(".wl-err"), runner = roadRunner(form.querySelector(".wl-road"), form.querySelector(".wl-runner"));
   const go = form.querySelector(".wl-go"), line = $(".wl-line"), { name, email } = form.elements;
   const views = { form: $('[data-view="form"]'), done: $('[data-view="done"]') };
   let busy = false, request = 0; // request numbers the submit in flight; closing the dialog makes its answer stale
-  let running = null;
 
   const label = (text) => { go.firstElementChild.textContent = text; };
   // aria-disabled instead of disabled: a disabled button would drop the keyboard focus out of the form
@@ -114,17 +112,7 @@ export function initWaitlist({ C, onOpen = () => {}, onClose = () => {} }) {
     form.classList.toggle("busy", on);
     name.readOnly = email.readOnly = on;
     label(on ? "Joining…" : W.submit);
-    running?.cancel();
-    running = on && !isCalm()
-      ? runner.animate({ transform: ["translateX(0)", `translateX(${road.clientWidth * 0.8}px)`] }, { duration: TIMEOUT_MS, easing: "cubic-bezier(.1, .7, .3, 1)", fill: "forwards" })
-      : null;
-  };
-  const dash = async () => {
-    if (!running) return;
-    const from = getComputedStyle(runner).transform;
-    const last = runner.animate({ transform: [from, `translateX(${road.clientWidth}px)`] }, { duration: DASH_MS, easing: "ease-in", fill: "forwards" });
-    await Promise.race([last.finished, wait(DASH_MS * 2)]);
-    last.cancel();
+    if (on) runner.run(); else runner.reset();
   };
   const show = (v) => {
     views.form.hidden = v !== "form"; views.done.hidden = v !== "done";
@@ -184,7 +172,7 @@ export function initWaitlist({ C, onOpen = () => {}, onClose = () => {} }) {
     const mine = ++request;
     const r = await joinWaitlist(W.endpoint, v, dlg.dataset.source || W.source);
     if (mine !== request) return; // dialog was closed while this was in flight
-    if (r.ok) await dash();
+    if (r.ok) await runner.finish();
     if (mine !== request) return;
     setBusy(false);
     if (!r.ok) { setError(r.error); label("Try again"); return; }

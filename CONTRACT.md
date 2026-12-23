@@ -60,6 +60,7 @@ Every image you place must be inside the 1920x1080 frame unless deliberately ble
 - `js/main.js`, `css/style.css`, `index.html`   engine
 - `js/loader.js`             loading screen (`#boot` in index.html): waits for the film, falls back to the plain first page
 - `js/keys.js`               arrows, Space, Home, End and Tab through the film's pages
+- `js/runner.js`             the pixel runner on a line: something is on its way (waitlist, photo search, order page)
 - `js/about-text.js`         the film as plain text for screen readers
 - `js/stage.js`              frame size and `floor()`, the smallest readable type on a phone
 - `js/scenes/index.js`, `js/scenes/util.js`, `js/content.js`, `js/palette.js`  shared, do not edit (report issues)

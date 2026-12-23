@@ -25,6 +25,8 @@
   <link rel="preload" href="../assets/fonts/tiny5-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="../css/style.css" />
   <link rel="stylesheet" href="../css/photos.css" />
+  <noscript><style>#road, #status { display: none; }</style></noscript>
+  <script type="module" src="../js/photos/guard.js"></script>
   <script type="module" src="../js/photos/search.js"></script>
 </head>
 <body class="ph">
@@ -49,12 +51,12 @@
       <p class="ph-lead">Type the number on your race bib. Every photo our photographers took of you shows up here,
         in the order it was taken. Previews are watermarked. Buy the ones you love for PHP 150 each to get the full resolution originals.</p>
 
-      <form id="search-form" class="ph-row" novalidate>
+      <form id="search-form" class="ph-row ph-search" novalidate>
         <div class="ph-grow" id="event-field" hidden>
           <label class="ph-label" for="event">Event</label>
           <select id="event" name="event" class="ph-input"></select>
         </div>
-        <div class="ph-grow">
+        <div class="ph-bib">
           <label class="ph-label" for="bib">Bib number</label>
           <input id="bib" name="bib" class="ph-input bib" type="text" inputmode="numeric" autocomplete="off"
             spellcheck="false" maxlength="12" placeholder="1234" aria-describedby="bib-hint bib-error" required />
@@ -65,9 +67,12 @@
       <p id="bib-error" class="ph-note warn ph-hidden" role="alert"></p>
       <p id="setup-note" class="ph-note warn ph-hidden"></p>
 
-      <section class="ph-section" aria-labelledby="results-title">
+      <section id="results" class="ph-results" aria-labelledby="results-title">
         <h2 id="results-title" class="ph-h2 ph-sr">Results</h2>
-        <div id="status" class="ph-empty" role="status" aria-live="polite">Your photos will appear here.</div>
+        <!-- the runner waits at the start of the line and runs while we search (js/runner.js) -->
+        <div id="road" class="ph-road" aria-hidden="true"><i></i><span class="ph-runner"><img class="run" src="../assets/gif/cyber-run.webp" alt="" width="48" height="48" /><img class="stand" src="../assets/img/runner-cyber-static.png" alt="" width="48" height="48" /></span></div>
+        <div id="status" class="ph-empty" role="status" aria-live="polite" tabindex="-1" data-late="We could not reach the photo library. Check your connection.">Your photos will appear here.</div>
+        <noscript><p class="ph-note warn">Photo search needs JavaScript. Turn it on, or email <a href="mailto:techrun.contactus@gmail.com">techrun.contactus@gmail.com</a> with your bib number.</p></noscript>
         <ul id="grid" class="ph-grid" aria-label="Photos"></ul>
         <div id="more-row" class="ph-row ph-hidden" style="justify-content:center;margin-top:24px">
           <button id="more-btn" class="ph-btn" type="button">Show more photos</button>
@@ -75,28 +80,29 @@
       </section>
 
       <section id="checkout" class="ph-section ph-hidden" aria-labelledby="checkout-title">
-        <h2 id="checkout-title" class="ph-h2">Get the originals</h2>
+        <h2 id="checkout-title" class="ph-h2" tabindex="-1">Get the originals</h2>
         <p class="ph-lead">PHP 150 per photo. Originals are full resolution with no watermark.
           You pay each photographer directly by GCash, so your cart is split into one order per photographer.</p>
         <div id="cart-groups" class="ph-groups" aria-live="polite"></div>
         <p id="checkout-note" class="ph-note ph-hidden" role="status"></p>
+        <p id="checkout-live" class="ph-sr" role="status"></p>
         <form id="checkout-form" class="ph-section" novalidate>
-          <div class="ph-row">
+          <div class="ph-row ph-fields">
             <div class="ph-grow">
               <label class="ph-label" for="buyer-name">Your name</label>
               <input id="buyer-name" name="name" class="ph-input" type="text" autocomplete="name" maxlength="80"
                 placeholder="Juan Dela Cruz" aria-describedby="name-error" required />
+              <p id="name-error" class="ph-note warn ph-hidden" role="alert"></p>
             </div>
             <div class="ph-grow">
               <label class="ph-label" for="email">Email for your order links</label>
               <input id="email" name="email" class="ph-input" type="email" autocomplete="email" inputmode="email"
                 placeholder="you@example.com" aria-describedby="email-error" required />
+              <p id="email-error" class="ph-note warn ph-hidden" role="alert"></p>
             </div>
           </div>
-          <p id="name-error" class="ph-note warn ph-hidden" role="alert"></p>
-          <p id="email-error" class="ph-note warn ph-hidden" role="alert"></p>
           <div class="ph-row" style="margin-top:16px">
-            <button id="buy-selected" class="ph-btn primary" type="submit">Create my orders</button>
+            <button id="buy-selected" class="ph-btn primary main" type="submit">Create my orders</button>
           </div>
           <p class="ph-note">Next you get one order page per photographer with their GCash QR, number and the exact amount.
             Pay in GCash, then upload your receipt on the order page. The photographer checks it and your downloads unlock.
@@ -128,8 +134,8 @@
 
   <div id="cart" class="ph-cart ph-hidden" role="region" aria-label="Your selection">
     <div class="ph-wrap">
-      <div>
-        <div class="count" id="cart-count" aria-live="polite">0 photos selected</div>
+      <div class="sum">
+        <div class="count" aria-live="polite"><span id="cart-count">0 photos</span> <span class="wide">selected</span></div>
         <div class="total" id="cart-total"></div>
         <div class="count" id="cart-split"></div>
       </div>
@@ -148,13 +154,13 @@
   <div id="lightbox" class="ph-lightbox" role="dialog" aria-modal="true" aria-labelledby="lb-title" hidden>
     <div class="bar">
       <span id="lb-title">Photo</span>
-      <button id="lb-close" class="ph-btn small" type="button">Close <span class="ph-sr">photo viewer</span></button>
+      <button id="lb-close" class="ph-btn small" type="button">Close<span class="ph-sr"> photo viewer</span></button>
     </div>
     <figure>
       <img id="lb-img" alt="" />
     </figure>
     <div>
-      <p id="lb-caption" style="margin:0 0 12px;text-align:center;color:var(--ph-dim);font-size:14px"></p>
+      <p id="lb-caption" class="caption"></p>
       <div class="nav">
         <button id="lb-prev" class="ph-btn small" type="button">Previous</button>
         <button id="lb-pick" class="ph-btn small primary" type="button" aria-pressed="false">Select</button>
