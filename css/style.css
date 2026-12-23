@@ -113,6 +113,10 @@ a, button, .chip, [data-waitlist], [role="button"],
 /* and if not even js/loader.js arrives, the loading screen leaves by itself */
 html:not(.loading) :is(#boot, #hud, #act) { animation: bootGiveUp 0s linear 9s forwards; }
 @keyframes bootGiveUp { to { visibility: hidden; } }
+/* behind the loading screen the page holds still: no scroll bar beside it, no key or flick moving what is under it */
+html.loading:not(.film, .static) { overflow: hidden; }
+@media (scripting: enabled) { html:has(#boot):not(.loading, .film, .static) { animation: hold 9s; } } /* as long as bootGiveUp */
+@keyframes hold { from, to { overflow: hidden; } }
 /* lime circle that opens the first page for whoever goes straight in (js/main.js goIn) */
 #go { position: absolute; inset: 0; z-index: 3; background: var(--lime); pointer-events: none; }
 

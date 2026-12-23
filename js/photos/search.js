@@ -624,14 +624,17 @@ async function init() {
     return;
   }
   renderMyOrders();
-  const bib = new URLSearchParams(location.search).get("bib");
-  if (BIB_PATTERN.test(normaliseBib(bib))) {
-    ui.bib.value = state.bib = normaliseBib(bib);
+  const asked = normaliseBib(new URLSearchParams(location.search).get("bib"));
+  if (BIB_PATTERN.test(asked)) {
+    ui.bib.value = state.bib = asked;
     showSearching(); // a link with a bib in it: he is on his way from the start
   }
   await loadEvents();
-  if (bib) await runSearch(bib);
-  else if (!touch()) ui.bib.focus();
+  if (!asked) {
+    if (!touch() && !ui.bib.value) ui.bib.focus();
+  } else if (!state.bib || state.bib === asked) { // not when another one was typed meanwhile
+    await runSearch(asked, { typed: state.searching });
+  }
 }
 
 init();

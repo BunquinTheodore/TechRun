@@ -508,7 +508,7 @@ function frame(now) {
   } else if (autoplay) {
     t = Math.min(t + dt * (hurry && t >= FIRST_T ? HURRY : 1), gunReady && picturesIn ? REST_T : GATE_T);
     if (straight && t >= STRAIGHT_IN) goIn();
-    if (t >= FIRST_T) { onOpen?.(); onOpen = null; }
+    if (t >= FIRST_T) seen();
     if (t >= REST_T) land();
   } else {
     lenis.raf(now);
@@ -540,9 +540,11 @@ function goIn() {
     onComplete() { straight = false; t = Math.max(t, FIRST_T); show(t); el.remove(); },
   });
 }
+function seen() { onOpen?.(); onOpen = null; } // js/loader.js remembers the visit
 // the first page is in place: the scroll takes the film over
 function land() {
   autoplay = false;
+  seen();
   loadSprites();
   whenIdle(() => scenes.forEach(hydrate));
   // let a wheel flick that skipped the opening run out first, so it does not also skip the first page

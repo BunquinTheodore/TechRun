@@ -95,14 +95,14 @@ a.ph-sr:focus-visible { position: fixed; top: 8px; left: 8px; z-index: 60; width
 /* ---- inputs ---- */
 .ph-input { width: 100%; min-height: 48px; padding: 12px 14px; border: 2px solid var(--ph-line); border-radius: var(--ph-radius);
   background: rgba(var(--paper-rgb), .04); color: var(--paper); font: 400 16px/1.2 var(--sans); }
-.ph-input::placeholder { color: rgba(var(--paper-rgb), .45); }
+.ph-input::placeholder { color: rgba(var(--paper-rgb), .5); }
 .ph-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .25); }
 /* the bib number is typed on a bib: a ring in each corner and the number in the middle */
 .ph-input.bib { height: 80px; padding: 0 20px; font: 400 48px/1 var(--pixel); letter-spacing: .1em; text-align: center; text-transform: uppercase;
   --ring: radial-gradient(circle closest-side, transparent 45%, rgba(var(--paper-rgb), .5) 55% 90%, transparent);
   background: var(--ring) 8px 8px / 10px 10px, var(--ring) calc(100% - 8px) 8px / 10px 10px, var(--ring) 8px calc(100% - 8px) / 10px 10px,
     var(--ring) calc(100% - 8px) calc(100% - 8px) / 10px 10px, rgba(var(--paper-rgb), .04); background-repeat: no-repeat; }
-.ph-input.bib::placeholder { color: rgba(var(--paper-rgb), .28); }
+.ph-input.bib::placeholder { color: rgba(var(--paper-rgb), .4); }
 .ph-search { flex-wrap: nowrap; }
 .ph-search .ph-bib { flex: 0 1 340px; min-width: 0; }
 .ph-search .ph-btn { flex: none; height: 80px; }
@@ -352,7 +352,9 @@ input[type="file"].ph-input { padding: 6px; font-size: 15px; line-height: 40px; 
 /* ---- order page: the runner stands on the line at the step the order is on, the steps are written under it ---- */
 .ph-order.loading #help { margin-top: 60vh; } /* the order comes in above it without pushing it around */
 .ph-order.loading:has(#status.warn) #help { margin-top: 16px; }
-@media (min-width: 720px) { .ph-order .ph-lead { min-height: calc(2 * 1.55em); } } /* two lines while loading, one after */
+/* the line below keeps its place when the order's own words, one line shorter, replace these */
+.ph-order .ph-lead { min-height: calc(3 * 1.55em); margin-bottom: 8px; }
+@media (min-width: 720px) { .ph-order .ph-lead { min-height: calc(2 * 1.55em); margin-bottom: 24px; } }
 #refresh { min-width: 200px; } /* one width for "Check now", "Checking..." and "No change yet" */
 .ph-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 14px 0 28px; padding: 0; list-style: none; }
 .ph-steps li { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--ph-dim); font: 700 12px/1.25 var(--mono); letter-spacing: .1em; text-transform: uppercase;
