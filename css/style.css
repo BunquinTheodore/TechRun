@@ -279,19 +279,25 @@ html:not(.film) #about-text { --pad: clamp(20px, 6.8vw, 130px); position: relati
 .portrait .links a, .portrait a.lnk { font-size: 28px; }
 
 /* ---- waitlist dialog (hero "Join the waitlist") ---- */
-#waitlist { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; padding: 0; border: 0; border-radius: 0;
-  background: var(--lime); color: var(--ink); font-family: var(--sans); cursor: var(--cur-arrow); box-shadow: 0 30px 80px rgba(var(--ink-rgb), .45); }
+#waitlist { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain; padding: 0; border: 0; border-radius: 0;
+  background: var(--lime); color: var(--ink); font-family: var(--sans); cursor: var(--cur-arrow); box-shadow: 0 30px 80px rgba(var(--ink-rgb), .45);
+  opacity: 0; transform: translateY(8px); transition: opacity .16s, transform .16s, overlay .16s allow-discrete, display .16s allow-discrete; }
+#waitlist[open] { opacity: 1; transform: none; transition-duration: .32s; transition-timing-function: cubic-bezier(.2, .8, .2, 1); }
+#waitlist::backdrop { background: rgba(var(--ink-rgb), .72); cursor: var(--cur-arrow); opacity: 0; transition: opacity .16s, overlay .16s allow-discrete, display .16s allow-discrete; }
+#waitlist[open]::backdrop { opacity: 1; }
+@starting-style {
+  #waitlist[open] { opacity: 0; transform: translateY(18px); }
+  #waitlist[open]::backdrop { opacity: 0; }
+}
 #waitlist::after { content: ""; position: sticky; display: block; bottom: 0; height: 8px; background: var(--grad); }
-#waitlist::backdrop { background: rgba(var(--ink-rgb), .72); cursor: var(--cur-arrow); }
-#waitlist[open] { animation: wlIn .32s cubic-bezier(.2, .8, .2, 1); }
-@keyframes wlIn { from { opacity: 0; transform: translateY(18px); } }
 #waitlist button { cursor: var(--cur-hand); font-family: inherit; }
+#waitlist button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 #waitlist .wl-body { padding: clamp(28px, 6vw, 44px) clamp(20px, 6vw, 44px) clamp(28px, 5vw, 40px); }
 #waitlist .wl-close-form { position: absolute; right: 8px; top: 8px; margin: 0; z-index: 1; }
-#waitlist .wl-x { width: 44px; height: 44px; border: 0; background: none; color: var(--ink); font: 400 32px/1 var(--sans); }
-#waitlist .wl-x:hover, #waitlist .wl-x:focus-visible { background: var(--ink); color: var(--lime); }
+#waitlist .wl-x { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--ink); transition: background-color .12s, color .12s; }
+#waitlist .wl-x:active { background: var(--ink); color: var(--lime); }
 #waitlist .wl-eb { margin: 0 0 16px; font: 600 12px/1.4 var(--mono); letter-spacing: .24em; text-transform: uppercase; }
-#waitlist .wl-h { margin: 0; font: 900 36px/.95 var(--sans); font-stretch: 75%; text-transform: uppercase; letter-spacing: .01em; outline: none; }
+#waitlist .wl-h { margin: 0; font: 900 min(36px, 9.4vw)/.95 var(--sans); font-stretch: 75%; text-transform: uppercase; letter-spacing: .01em; outline: none; overflow-wrap: anywhere; }
 @media (min-width: 480px) { #waitlist .wl-h { font-size: 48px; } }
 #waitlist .wl-lead { margin: 16px 0 0; font: 500 16px/1.5 var(--sans); max-width: 40ch; }
 #waitlist .wl-form { display: grid; gap: 16px; margin-top: 26px; }
@@ -299,18 +305,41 @@ html:not(.film) #about-text { --pad: clamp(20px, 6.8vw, 130px); position: relati
 #waitlist .wl-f span { font: 600 12px/1 var(--mono); letter-spacing: .22em; text-transform: uppercase; }
 #waitlist .wl-f em { font-style: normal; opacity: .6; letter-spacing: .12em; }
 #waitlist input { width: 100%; box-sizing: border-box; height: 54px; padding: 0 16px; border: 3px solid var(--ink); border-radius: 0;
-  background: var(--paper); color: var(--ink); font: 500 16px/1 var(--sans); outline: none; cursor: text; }
+  background: var(--paper); color: var(--ink); font: 500 16px/1 var(--sans); outline: none; cursor: text; transition: border-color .15s, opacity .15s; }
 #waitlist input:focus-visible { box-shadow: 0 0 0 3px var(--lime), 0 0 0 6px var(--ink); }
-#waitlist input[aria-invalid] { border-color: #c4271b; }
-#waitlist .wl-err { min-height: 1.4em; margin: -4px 0 0; font: 600 16px/1.4 var(--sans); color: #a11d12; }
-#waitlist .wl-err:empty { min-height: 0; margin: 0; }
-#waitlist .wl-go { position: relative; height: 64px; border: 0; background: var(--ink); color: var(--lime); font: 900 28px/1 var(--sans);
-  font-stretch: 75%; letter-spacing: .03em; text-transform: uppercase; overflow: hidden; transition: color .2s; }
-#waitlist .wl-go::before { content: ""; position: absolute; inset: 0; background: var(--grad); opacity: 0; transition: opacity .2s; }
+#waitlist input[aria-invalid="true"] { border-color: #c4271b; }
+#waitlist .busy input { opacity: .6; cursor: default; }
+/* always one line high: a note that comes in when the field is left must not push the button away under the pointer */
+#waitlist .wl-err { min-height: 1.4em; margin: 0; font: 600 min(16px, 4.5vw)/1.4 var(--sans); color: #a11d12; }
+#waitlist .wl-err:not(:empty)::before { content: "!"; display: inline-block; width: 1.25em; margin-right: .5em; background: #a11d12; color: var(--paper); text-align: center; }
+/* the button is the road: the runner's feet are on its top edge */
+#waitlist .wl-road { position: relative; container-type: inline-size; }
+#waitlist .wl-runner, #waitlist .wl-stand { position: absolute; left: 0; bottom: calc(100% - 4px); display: block; pointer-events: none; }
+#waitlist .wl-form .wl-runner { opacity: 0; transition: opacity .15s; }
+#waitlist .busy .wl-runner { opacity: 1; }
+#waitlist .wl-go { position: relative; display: block; width: 100%; height: 64px; border: 0; border-radius: 0; background: var(--ink); color: var(--lime); font: 900 28px/1 var(--sans);
+  font-stretch: 75%; letter-spacing: .03em; text-transform: uppercase; overflow: hidden; transition: color .16s; }
+#waitlist .wl-go::before { content: ""; position: absolute; inset: 0; background: var(--grad); opacity: 0; transition: opacity .16s; }
 #waitlist .wl-go span { position: relative; }
-#waitlist .wl-go:hover:not(:disabled), #waitlist .wl-go:focus-visible { color: var(--ink); }
-#waitlist .wl-go:hover:not(:disabled)::before, #waitlist .wl-go:focus-visible::before { opacity: 1; }
-#waitlist .wl-go:disabled { opacity: .7; cursor: progress; }
-#waitlist .wl-ok { width: 100%; margin-top: 28px; }
-#waitlist .wl-fine { margin: 0; font: 500 12px/1.5 var(--sans); opacity: .7; }
-@media (prefers-reduced-motion: reduce) { #waitlist[open] { animation: none; } }
+#waitlist .wl-go:not([aria-disabled="true"]):is(:focus-visible, :active) { color: var(--ink); }
+#waitlist .wl-go:not([aria-disabled="true"]):is(:focus-visible, :active)::before { opacity: 1; }
+#waitlist .wl-go:not([aria-disabled="true"]):active span { top: 2px; }
+#waitlist .wl-go[aria-disabled="true"] { cursor: progress; color: rgba(var(--lime-rgb), .75); }
+@media (hover: hover) {
+  #waitlist .wl-x:hover { background: var(--ink); color: var(--lime); }
+  #waitlist .wl-go:not([aria-disabled="true"]):hover { color: var(--ink); }
+  #waitlist .wl-go:not([aria-disabled="true"]):hover::before { opacity: 1; }
+}
+/* joined: he runs up to the start line and stops there (already on the list: he is standing there) */
+#waitlist .wl-line { margin-top: 84px; }
+#waitlist .wl-mark { position: absolute; right: 18%; bottom: 100%; width: 12px; height: 60px; background: repeating-conic-gradient(var(--ink) 0 25%, transparent 0 50%) 0 0 / 12px 12px; }
+#waitlist .wl-line .wl-runner, #waitlist .wl-stand { left: auto; right: calc(18% + 18px); }
+#waitlist .wl-line .wl-runner { visibility: hidden; }
+#waitlist .wl-line.arrive .wl-stand { visibility: hidden; }
+#waitlist .wl-line.arrive .wl-runner { visibility: visible; animation: wlArrive .9s .1s cubic-bezier(.3, .6, .4, 1) both; }
+@keyframes wlArrive { from { transform: translateX(-90cqw); } }
+#waitlist .wl-fine { margin: 0; font: 500 12px/1.5 var(--sans); opacity: .75; }
+@media (prefers-reduced-motion: reduce) {
+  #waitlist, #waitlist::backdrop { transform: none; transition-duration: .01s; }
+  #waitlist .wl-form .wl-runner { display: none; }
+}
