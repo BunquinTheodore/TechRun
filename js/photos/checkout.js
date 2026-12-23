@@ -64,11 +64,22 @@ const working = (text) => [
   text,
 ];
 
-/** Busy buttons keep their place and the keyboard focus (aria-disabled, not disabled). */
-export function setWorking(button, on, text) {
+/**
+ * Busy buttons keep their place and the keyboard focus (aria-disabled, not disabled).
+ * `plain`: only the words, for when the runner is already on a line next to the button.
+ */
+export function setWorking(button, on, text, plain = false) {
   button.classList.toggle("busy", on);
   if (on) button.setAttribute("aria-disabled", "true"); else button.removeAttribute("aria-disabled");
-  button.replaceChildren(...(on ? working(text) : [text]));
+  button.replaceChildren(...(on && !plain ? working(text) : [text]));
+}
+
+/** The picture's box is there from the start (css/photos.css); the picture fades in once it has arrived. */
+export function fadeIn(img, onFail) {
+  const shown = () => img.classList.remove("wait");
+  img.classList.add("wait");
+  img.addEventListener("load", shown, { once: true });
+  img.addEventListener("error", () => { onFail(); shown(); }, { once: true });
 }
 
 /** Icons drawn like the film's arrows: square ends, no fill. `cls` marks strokes that draw themselves in. */

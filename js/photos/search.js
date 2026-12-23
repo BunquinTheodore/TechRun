@@ -8,7 +8,7 @@ import { ref, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/
 import { roadRunner } from "../runner.js";
 import { db, storage, EVENT_ID, IS_CONFIGURED, USING_EMULATORS } from "./firebase.js";
 import {
-  CONTACT_EMAIL, MAX_PHOTOS_PER_ORDER, PRICE_PER_PHOTO, STATUS_LABELS, TICK, el, icon, setNote, setWorking, plural, formatPeso, createCart,
+  CONTACT_EMAIL, MAX_PHOTOS_PER_ORDER, PRICE_PER_PHOTO, STATUS_LABELS, TICK, el, fadeIn, icon, setNote, setWorking, plural, formatPeso, createCart,
   validateEmail, validateName, createOrders, checkoutErrorMessage, unavailablePhotoIds, readSavedOrders,
   orderPageHref, forgetOrderLink,
 } from "./checkout.js";
@@ -41,7 +41,7 @@ const ui = {
 
 const state = {
   events: [], eventId: EVENT_ID,
-  bib: "", photos: [], lastDoc: null, hasMore: false, loading: false, seq: 0, busy: false,
+  bib: "", photos: [], lastDoc: null, hasMore: false, loading: false, searching: false, seq: 0, busy: false,
 };
 const found = new Map();       // what earlier searches brought, so typing the same bib again reads nothing
 const runner = roadRunner(ui.road, ui.road.querySelector(".ph-runner"), ui.road.querySelector("i"));
@@ -89,13 +89,9 @@ function storageUrl(path) {
   return urlCache.get(path);
 }
 
-/** The picture's box is there from the start (css/photos.css); the picture fades in once it has arrived. */
 function loadImage(img, path, fallbackLabel) {
-  const shown = () => img.classList.remove("wait");
-  const failed = () => { img.alt = fallbackLabel; img.closest(".ph-card")?.classList.add("broken"); shown(); };
-  img.classList.add("wait");
-  img.addEventListener("load", shown, { once: true });
-  img.addEventListener("error", failed, { once: true });
+  const failed = () => { img.alt = fallbackLabel; img.closest(".ph-card")?.classList.add("broken"); };
+  fadeIn(img, failed);
   storageUrl(path).then((url) => { img.src = url; }).catch(failed);
 }
 
@@ -173,6 +169,8 @@ function showSearching() {
   ui.results.classList.add("on");
   ui.status.className = "ph-found";
   setStatus(el("span", {}, "Searching for bib ", el("strong", {}, state.bib), "..."));
+  if (state.searching) return; // another digit while he is on his way: he keeps going
+  state.searching = true;
   ui.grid.replaceChildren(...Array.from({ length: GHOSTS }, ghostCard));
   ui.road.classList.add("running");
   runner.run();
@@ -180,7 +178,7 @@ function showSearching() {
 
 /** The answer is in: the runner runs home when there are photos and stops where he is when there are none. */
 function settle(error = null) {
-  state.loading = false;
+  state.loading = state.searching = false;
   ui.grid.removeAttribute("aria-busy");
   ui.moreRow.classList.toggle("ph-hidden", !state.hasMore);
   if (error) renderSearchError(error); else renderResultsStatus();
@@ -626,9 +624,12 @@ async function init() {
     return;
   }
   renderMyOrders();
+  const bib = new URLSearchParams(location.search).get("bib");
+  if (BIB_PATTERN.test(normaliseBib(bib))) {
+    ui.bib.value = state.bib = normaliseBib(bib);
+    showSearching(); // a link with a bib in it: he is on his way from the start
+  }
   await loadEvents();
-  const params = new URLSearchParams(location.search);
-  const bib = params.get("bib");
   if (bib) await runSearch(bib);
   else if (!touch()) ui.bib.focus();
 }

@@ -14,6 +14,7 @@ function speakUp() {
   again.addEventListener("click", () => location.reload());
   status.className = "ph-note warn ph-retry";
   status.replaceChildren(text, again);
+  document.getElementById("road").classList.remove("running");
   // late but not lost: put everything back
   addEventListener("photos-ready", () => { status.className = before[0]; status.replaceChildren(...before[1]); }, { once: true });
 }

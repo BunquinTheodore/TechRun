@@ -13,6 +13,8 @@
   <link rel="preload" href="../assets/fonts/tiny5-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="../css/style.css" />
   <link rel="stylesheet" href="../css/photos.css" />
+  <noscript><style>#road, #steps, #status { display: none; } .ph-order.loading #help { margin-top: 16px; }</style></noscript>
+  <script type="module" src="../js/photos/guard.js"></script>
   <script type="module" src="../js/photos/order.js"></script>
 </head>
 <body class="ph">
@@ -30,23 +32,26 @@
     </div>
   </header>
 
-  <main id="main" class="ph-main">
+  <main id="main" class="ph-main ph-order loading">
     <div class="ph-wrap">
       <span class="ph-label">Your photo order</span>
       <h1 class="ph-title">Order <span id="order-code" class="grad-text">photos</span></h1>
       <p id="order-lead" class="ph-lead">Pay the photographer by GCash, upload your receipt, and your full resolution
         photos unlock here once they confirm it.</p>
 
-      <div id="status" class="ph-note" role="status" aria-live="polite">Loading your order...</div>
-      <div id="actions" class="ph-row ph-hidden" style="margin:16px 0">
-        <button id="refresh" class="ph-btn" type="button">Check again</button>
-      </div>
-
-      <ol id="steps" class="ph-steps ph-hidden" aria-label="Order progress">
+      <!-- the runner stands where the order is; the steps are written under the line (js/runner.js) -->
+      <div id="road" class="ph-road running" aria-hidden="true"><i></i><span class="ph-runner"><img class="run" src="../assets/gif/cyber-run.webp" alt="" width="48" height="48" /><img class="stand" src="../assets/img/runner-cyber-static.png" alt="" width="48" height="48" /></span></div>
+      <ol id="steps" class="ph-steps" aria-label="Order progress">
         <li data-step="awaiting_payment"><span class="ph-step-n" aria-hidden="true">1</span><span class="name">Awaiting payment</span><span class="state ph-sr"></span></li>
         <li data-step="submitted"><span class="ph-step-n" aria-hidden="true">2</span><span class="name">Receipt submitted</span><span class="state ph-sr"></span></li>
         <li data-step="done"><span class="ph-step-n" aria-hidden="true">3</span><span class="name">Approved</span><span class="state ph-sr"></span></li>
       </ol>
+
+      <div id="status" class="ph-note" role="status" aria-live="polite" tabindex="-1" data-late="We could not load your order right now. Check your connection and try again.">Loading your order...</div>
+      <noscript><p class="ph-note warn">This page needs JavaScript to show your order. Turn it on, or email us with your order code.</p></noscript>
+      <div id="actions" class="ph-row ph-hidden" style="margin:16px 0">
+        <button id="refresh" class="ph-btn" type="button">Check again</button>
+      </div>
 
       <section id="pay-section" class="ph-section ph-hidden" aria-labelledby="pay-title">
         <h2 id="pay-title" class="ph-h2">Pay by GCash</h2>
@@ -59,26 +64,25 @@
             <div class="ph-fact">
               <dt>Amount</dt>
               <dd><span id="pay-amount" class="big"></span>
-                <button class="ph-btn small ph-copy" type="button" data-copy="amount">Copy</button></dd>
+                <button class="ph-btn small ph-copy" type="button" data-copy="amount" data-what="amount">Copy<span class="ph-sr"> amount</span></button></dd>
             </div>
             <div class="ph-fact">
               <dt>GCash name</dt>
               <dd><span id="pay-name"></span>
-                <button class="ph-btn small ph-copy" type="button" data-copy="name">Copy</button></dd>
+                <button class="ph-btn small ph-copy" type="button" data-copy="name" data-what="GCash name">Copy<span class="ph-sr"> GCash name</span></button></dd>
             </div>
             <div class="ph-fact">
               <dt>GCash number</dt>
               <dd><span id="pay-number" class="mono"></span>
-                <button class="ph-btn small ph-copy" type="button" data-copy="number">Copy</button></dd>
+                <button class="ph-btn small ph-copy" type="button" data-copy="number" data-what="GCash number">Copy<span class="ph-sr"> GCash number</span></button></dd>
             </div>
             <div class="ph-fact">
               <dt>Message in GCash</dt>
               <dd><span id="pay-code" class="mono"></span>
-                <button class="ph-btn small ph-copy" type="button" data-copy="code">Copy</button></dd>
+                <button class="ph-btn small ph-copy" type="button" data-copy="code" data-what="message">Copy<span class="ph-sr"> message</span></button></dd>
             </div>
           </dl>
         </div>
-        <p id="copy-status" class="ph-sr" role="status" aria-live="polite"></p>
         <ol class="ph-howto">
           <li>Open GCash and scan the QR code, or send money to the number above.</li>
           <li>Send exactly <strong id="howto-amount"></strong> and type <strong id="howto-code"></strong> in the message.</li>
@@ -89,29 +93,30 @@
       <section id="receipt-section" class="ph-section ph-hidden" aria-labelledby="receipt-title">
         <h2 id="receipt-title" class="ph-h2">Upload your receipt</h2>
         <form id="receipt-form" novalidate>
-          <div class="ph-row">
+          <div class="ph-row ph-fields">
             <div class="ph-grow">
               <label class="ph-label" for="receipt-file">Receipt screenshot (JPG, PNG or WEBP, up to 10 MB)</label>
               <input id="receipt-file" name="receipt" class="ph-input" type="file"
                 accept="image/jpeg,image/png,image/webp" aria-describedby="receipt-error" required />
+              <p id="receipt-error" class="ph-note warn ph-hidden" role="alert"></p>
+              <img id="receipt-preview" class="ph-receipt-preview ph-hidden" alt="Preview of your receipt" />
             </div>
             <div class="ph-grow">
               <label class="ph-label" for="gcash-ref">GCash reference number (13 digits)</label>
               <input id="gcash-ref" name="ref" class="ph-input mono-input" type="text" inputmode="numeric"
                 autocomplete="off" spellcheck="false" maxlength="20" placeholder="1234 567 891234"
                 aria-describedby="ref-error" required />
+              <p id="ref-error" class="ph-note warn ph-hidden" role="alert"></p>
             </div>
           </div>
-          <img id="receipt-preview" class="ph-receipt-preview ph-hidden" alt="Preview of your receipt" />
-          <p id="receipt-error" class="ph-note warn ph-hidden" role="alert"></p>
-          <p id="ref-error" class="ph-note warn ph-hidden" role="alert"></p>
-          <div id="upload-progress" class="ph-progress ph-hidden" style="margin-top:16px">
-            <div class="track"><div class="fill"></div></div>
-            <div class="info"><span>Uploading receipt</span><span id="upload-pct">0%</span></div>
-          </div>
           <div class="ph-row" style="margin-top:16px">
-            <button id="receipt-submit" class="ph-btn primary" type="submit">Send receipt</button>
+            <button id="receipt-submit" class="ph-btn primary main" type="submit">Send receipt</button>
           </div>
+          <div id="upload-progress" class="ph-upload ph-hidden">
+            <div class="ph-road" aria-hidden="true"><i></i><span class="ph-runner"><img class="run" src="../assets/gif/cyber-run.webp" alt="" width="48" height="48" loading="lazy" /><img class="stand" src="../assets/img/runner-cyber-static.png" alt="" width="48" height="48" /></span></div>
+            <div class="ph-progress"><div class="info"><span>Uploading receipt</span><span id="upload-pct">0%</span></div></div>
+          </div>
+          <p id="send-error" class="ph-note warn ph-hidden" role="alert"></p>
         </form>
       </section>
 
@@ -131,7 +136,8 @@
         <ul id="photos" class="ph-grid" aria-label="Photos in this order"></ul>
       </section>
 
-      <p class="ph-note">Trouble with your order? Email
+      <p id="live" class="ph-sr" role="status" aria-live="polite"></p>
+      <p id="help" class="ph-note">Trouble with your order? Email
         <a id="help-link" href="mailto:techrun.contactus@gmail.com?subject=TechRun%202027%20photo%20order">techrun.contactus@gmail.com</a>
         with your order code.</p>
     </div>
