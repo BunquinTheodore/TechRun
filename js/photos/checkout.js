@@ -53,6 +53,48 @@ export function setNote(node, text, kind = "") {
 
 export const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
+const RUNNER = new URL("../../assets/gif/cyber-run.webp", import.meta.url).href;
+const RUNNER_STILL = new URL("../../assets/img/runner-cyber-static.png", import.meta.url).href;
+
+/** Label of a button that is busy: the runner runs in front of the words. */
+const working = (text) => [
+  el("picture", { class: "ph-mini" },
+    el("source", { media: "(prefers-reduced-motion: reduce)", srcset: RUNNER_STILL }),
+    el("img", { src: RUNNER, alt: "", width: 32, height: 32 })),
+  text,
+];
+
+/**
+ * Busy buttons keep their place and the keyboard focus (aria-disabled, not disabled).
+ * `plain`: only the words, for when the runner is already on a line next to the button.
+ */
+export function setWorking(button, on, text, plain = false) {
+  button.classList.toggle("busy", on);
+  if (on) button.setAttribute("aria-disabled", "true"); else button.removeAttribute("aria-disabled");
+  button.replaceChildren(...(on && !plain ? working(text) : [text]));
+}
+
+/** The picture's box is there from the start (css/photos.css); the picture fades in once it has arrived. */
+export function fadeIn(img, onFail) {
+  const shown = () => img.classList.remove("wait");
+  img.classList.add("wait");
+  img.addEventListener("load", shown, { once: true });
+  img.addEventListener("error", () => { onFail(); shown(); }, { once: true });
+}
+
+/** Icons drawn like the film's arrows: square ends, no fill. `cls` marks strokes that draw themselves in. */
+export function icon(paths, size = 20) {
+  const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+  for (const [key, value] of Object.entries({ viewBox: "0 0 16 16", width: size, height: size, "aria-hidden": "true", class: "ph-icon" })) svg.setAttribute(key, value);
+  for (const [cls, d] of Object.entries(paths)) {
+    const path = document.createElementNS(NS, "path");
+    path.setAttribute("class", cls); path.setAttribute("d", d); path.setAttribute("pathLength", "1");
+    svg.append(path);
+  }
+  return svg;
+}
+export const TICK = "M3 8.5 6.5 12 13 4.5";
+
 /* ---------- browser storage (may be blocked: private mode, previews) ---------- */
 
 function readJson(store, key) {

@@ -18,3 +18,6 @@ export const SH = PORTRAIT ? portraitStageH() : 1080;   // stage height
 export const DH = PORTRAIT ? PORTRAIT_DESIGN_H : 1080;  // height the scene layouts are designed in
 // pick the desktop or the portrait value
 export const lay = (desk, port) => (PORTRAIT ? port : desk);
+// A stage size that never gets smaller than `screenPx` real pixels, however far the stage is scaled down. main.js
+// sets --k to 1 / scale, so 12px * --k is 12px on the screen. For type people have to read and things they tap.
+export const floor = (stagePx, screenPx = 12) => `max(${stagePx}px, calc(${screenPx}px * var(--k, 1)))`;

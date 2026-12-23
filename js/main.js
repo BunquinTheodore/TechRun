@@ -1,18 +1,24 @@
 // Engine: builds the scenes, fits the stage, maps scroll to film time, draws the overlays.
+// js/loader.js imports it once gsap and Lenis are in, then calls start().
 import { CONTENT as C } from "./content.js";
 import { buildAll } from "./scenes/index.js";
 import { IDLE_POSE, makePoser, clamp, esc } from "./scenes/util.js";
 import { FIELD_BG, LIGHT_FIELDS, rgba } from "./palette.js";
 import { initWaitlist } from "./waitlist.js";
+import { initKeys, isPlainKey } from "./keys.js";
+import { buildAbout } from "./about-text.js";
 import { PORTRAIT, PORTRAIT_QUERY, PORTRAIT_TOP, PORTRAIT_BOTTOM, SW, SH, DH } from "./stage.js";
 
 const SCENE_PX = 520;          // scroll px for a 2.5s scene; others scale with duration (clamped)
 const HOLD_PX = 360;           // extra scroll a resting frame stays put for
 const IRIS_SEC = 0.55;         // length of the scene-to-scene iris
 const IRIS_SIZE = 4500;        // iris circle diameter, stage px
-const FILM_START = "access-granted"; // the film opens on READY / SET.
-const BOOT_GATE = [FILM_START, 0.6];  // autoplay holds here until the 3D layer is ready (instant with no shoe scenes)
-const LANDING = ["name", 1.5];
+// the film opens on READY / SET. (access-granted), exactly where the loading screen in index.html leaves off
+const BOOT_GATE = ["collapse-to-the-dot", 1.24];  // autoplay holds on the start line until the first page's pictures are in
+const FIRST_PAGE = "name";
+const LANDING = [FIRST_PAGE, 1.5];
+const STRAIGHT_IN = 0.45;      // s of the opening a visitor who goes straight in still sees: SET. lighting up
+const HURRY = 4;               // speed of the first page's entrance once the visitor asks to move on
 const GUN_SAFETY_MS = 15000;   // never leave the boot held at the gate
 const COLOR = FIELD_BG;
 const REST_SLUG = "laced-rest";
@@ -34,11 +40,7 @@ const coarse = matchMedia("(pointer: coarse)").matches;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 let still = calm.matches;
 
-history.scrollRestoration = "manual";
-document.documentElement.classList.add("locked");
 document.documentElement.classList.toggle("portrait", PORTRAIT);
-window.scrollTo(0, 0);
-for (const el of [starsCanvas, gunCanvas, grainEl, hud, cueTextEl]) el.setAttribute("aria-hidden", "true");
 
 // ---------- shared state ----------
 const state = { ...IDLE_POSE, px: -16 };
@@ -162,8 +164,12 @@ const bySlug = Object.fromEntries(scenes.map((s) => [s.slug, s]));
 const TOTAL_T = acc;
 const END = Math.max(0, TOTAL_T - 0.001);
 const timeOf = (slug, sec = 0) => (bySlug[slug] ? bySlug[slug].t0 + sec : null);
-const REST_T = timeOf(...LANDING) ?? END;
+if (!bySlug[FIRST_PAGE]) throw new Error("the first page did not build"); // js/loader.js falls back to the plain page
+const REST_T = timeOf(...LANDING), FIRST_T = timeOf(FIRST_PAGE);
 const GATE_T = Math.min(REST_T, timeOf(...BOOT_GATE) ?? REST_T);
+const sceneAt = (time) => scenes.find((s) => time < s.t0 + s.dur) || scenes.at(-1);
+// a scene's finished frame: reduced motion shows only these, one per scene, instead of scrubbing through the moves
+const finished = (s) => (s === scenes.at(-1) ? END : s.t0 + (s.restAt ?? s.dur * 0.55));
 
 // ---------- scroll map ----------
 const SEG = [];
@@ -190,6 +196,12 @@ function scrollToTime(y) {
   const p = span > 0 ? clamp((y - g.y0) / span) : 1;
   return Math.min(END, g.t0 + (g.t1 - g.t0) * p);
 }
+// resting frames in scroll px, for the keyboard: the first page, every hold, the end
+const stops = [
+  { y: 0, scene: bySlug[FIRST_PAGE] },
+  ...SEG.filter((g) => g.t0 === g.t1).map((g) => ({ y: Math.round((g.y0 + g.y1) / 2), scene: sceneAt(g.t0) })),
+  { y: Math.round(totalPx), scene: scenes.at(-1) },
+];
 const lenis = new Lenis({ lerp: 0.085, smoothWheel: !still, wheelMultiplier: 0.9, touchMultiplier: 1.4 });
 lenis.stop();
 
@@ -230,7 +242,7 @@ function fit() {
   stage.style.transform = `translate(${view.ox}px, ${view.oy}px) scale(${s})`;
   stage.style.setProperty("--k", String(1 / s));
   document.body.style.height = `${h + totalPx}px`;
-  // wallpaper layers cover the whole viewport (in stage px), so they line up with #wall in the letterbox margins
+  // wallpaper layers cover the whole viewport (in stage px), letterbox margins included
   for (const [k, v] of [["l", -view.ox], ["t", -view.oy], ["w", w], ["h", h]]) stage.style.setProperty(`--bg-${k}`, `${(v / s).toFixed(1)}px`);
   sizeStars();
   gunReal?.setPixelRatio(gunPixelRatio());
@@ -354,50 +366,6 @@ for (const chip of document.querySelectorAll(".chip[data-part]")) {
   chip.addEventListener("blur", () => setHover(null));
 }
 
-// ---------- plain-text copy ----------
-function buildAbout() {
-  const el = $("about-text");
-  if (!el) return;
-  const frag = document.createDocumentFragment();
-  const add = (tag, text, parent = frag) => {
-    const n = document.createElement(tag);
-    n.textContent = text;
-    parent.appendChild(n);
-    return n;
-  };
-  const list = (rows) => {
-    const ul = document.createElement("ul");
-    for (const [label, url] of rows) {
-      const li = document.createElement("li");
-      if (url) {
-        const a = add("a", label, li);
-        a.href = url; a.tabIndex = -1;
-        if (/^https?:/.test(url)) { a.target = "_blank"; a.rel = "noopener"; }
-      } else li.textContent = label;
-      ul.appendChild(li);
-    }
-    frag.appendChild(ul);
-  };
-  const b = C.brand, o = C.organizer, loc = C.location;
-  add("h1", b.title);
-  add("p", `${o.line}, ${o.label.toLowerCase()} ${o.name}. ${b.tagline}`);
-  add("p", `${loc.city}, ${loc.country} (${loc.tzLabel}). ${loc.venue}. ${o.date}. ${o.edition}.`);
-  add("h2", "Distances");
-  list(C.categories.map((x) => [`${x.name} ${x.label}: ${x.note}`, x.url]));
-  add("h2", "The kit");
-  list(Object.values(C.kit).map((k) => [`${k.part} · ${k.group}: ${k.items.join(", ")}`]));
-  add("h2", "Highlights");
-  list(C.highlights.map((x) => [`${x.name} · ${x.category}`, x.url]));
-  add("h2", "Race kits");
-  list(C.showcases.map((x) => [`${x.title.join(" ")}: ${x.pitch}${x.stack ? ` (${x.stack})` : ""}`, x.links?.[0]?.[1]]));
-  add("h2", "Partners");
-  list(C.partners.map((x) => [`${x.title}, ${x.issuer}`, x.url]));
-  add("h2", "Contact");
-  list(C.contact.links.map((l) => [`${l.label}: ${l.value}`, l.url]));
-  add("p", C.contact.footer);
-  el.replaceChildren(frag);
-}
-
 // ---------- pixel runner: rides #track along the bottom, positioned by film progress ----------
 const CAST = ["cyber", "hoodie", "cap"];   // acts 00-02, 03-05, 06-08
 const ACTS_PER_RUNNER = 3;
@@ -475,17 +443,8 @@ function updateRunner(dt, cueOn) {
 
 // ---------- film time ----------
 let t = 0, autoplay = true, frozen = false;
-let lastGunVis = null, lastField = null, lastTone = null, starsOpacity = null, lastWallImg = null, lastWallA = null;
-// viewport-wide copy of the active page's wallpaper: fills the letterbox margins around the stage
-const wallEl = document.createElement("div");
-wallEl.id = "wall";
-wallEl.setAttribute("aria-hidden", "true");
-function syncWall(s, on) {
-  const img = on ? s.wall.style.backgroundImage : "";
-  if (img && img !== lastWallImg) { wallEl.style.backgroundImage = img; lastWallImg = img; }
-  const a = img ? s.wall.style.opacity || "1" : "0";
-  if (a !== lastWallA) { wallEl.style.opacity = a; lastWallA = a; }
-}
+let running = false, picturesIn = false, straight = false, hurry = false, circle = null, lastWheel = -1e4, onOpen = null;
+let lastGunVis = null, lastField = null, lastTone = null, starsOpacity = null;
 
 function fieldAt(s, st) {
   let f = s.field0;
@@ -493,8 +452,7 @@ function fieldAt(s, st) {
   return f;
 }
 function show(time) {
-  const idx = scenes.findIndex((s) => time >= s.t0 && time < s.t0 + s.dur);
-  const s = scenes[idx < 0 ? scenes.length - 1 : idx];
+  const s = sceneAt(time);
   if (s !== active) {
     const at = scenes.indexOf(s);
     for (let k = at; k <= at + LOAD_AHEAD; k++) hydrate(scenes[k]);
@@ -510,7 +468,6 @@ function show(time) {
   const next = scenes[scenes.indexOf(s) + 1];
   const bgField = next && st > s.dur - 0.25 && endField(s) !== startField(next) ? startField(next) : f;
   if (bgField !== lastField) { viewport.style.backgroundColor = COLOR[bgField]; lastField = bgField; }
-  syncWall(s, !!s.wall && bgField === f && f === s.field0); // a turn (e.g. the hero's ink flood) drops the wallpaper
   const tone = `${LIGHT_FIELDS.has(f)}|${s.field === "quad"}`;
   if (tone !== lastTone) {
     lastTone = tone;
@@ -542,26 +499,21 @@ function show(time) {
 
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = clamp((now - last) / 1000, 0, 0.05); // the first frame can carry a time from before start()
   last = now; clock += dt;
   const k = 1 - Math.exp(-dt * 6);
   mouse.sx += (mouse.nx - mouse.sx) * k; mouse.sy += (mouse.ny - mouse.sy) * k;
   if (frozen || modal) {
     // held by __seek or the waitlist dialog
   } else if (autoplay) {
-    const cap = gunReady ? REST_T : GATE_T;
-    t = still && gunReady ? REST_T : Math.min(t + dt, cap);
-    if (t >= REST_T) {
-      autoplay = false;
-      document.documentElement.classList.remove("locked");
-      lenis.start();
-      loadSprites();
-      whenIdle(() => scenes.forEach(hydrate));
-      lenis.scrollTo(0, { immediate: true });
-    }
+    t = Math.min(t + dt * (hurry && t >= FIRST_T ? HURRY : 1), gunReady && picturesIn ? REST_T : GATE_T);
+    if (straight && t >= STRAIGHT_IN) goIn();
+    if (t >= FIRST_T) seen();
+    if (t >= REST_T) land();
   } else {
     lenis.raf(now);
     t = scrollToTime(lenis.scroll);
+    if (still) t = finished(sceneAt(t));
   }
   const cueOn = !autoplay && !frozen && t < REST_T + 0.15;
   cueTextEl.classList.toggle("on", cueOn);
@@ -571,9 +523,74 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+// ---------- the opening ----------
+// Straight in (a key, a tap, a scroll, or a visitor who saw the opening earlier today): the lime circle the film cuts
+// with opens over whatever is on screen and the first page plays. On the first page itself it only speeds things up.
+function goIn() {
+  if (t >= FIRST_T) { hurry = true; return; }
+  straight = true;             // asked for before the first page's pictures are in: the frame loop asks again
+  if (circle || !picturesIn) return;
+  const x = view.ox + (SW * view.s) / 2, y = view.oy + (SH * view.s) / 2;
+  const reach = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  const el = document.createElement("div");
+  el.id = "go";
+  viewport.appendChild(el);
+  circle = gsap.fromTo(el, { clipPath: `circle(0px at ${x}px ${y}px)` }, {
+    clipPath: `circle(${Math.ceil(reach)}px at ${x}px ${y}px)`, duration: 0.5, ease: "power3.in",
+    onComplete() { straight = false; t = Math.max(t, FIRST_T); show(t); el.remove(); },
+  });
+}
+function seen() { onOpen?.(); onOpen = null; } // js/loader.js remembers the visit
+// the first page is in place: the scroll takes the film over
+function land() {
+  autoplay = false;
+  seen();
+  loadSprites();
+  whenIdle(() => scenes.forEach(hydrate));
+  // let a wheel flick that skipped the opening run out first, so it does not also skip the first page
+  const from = performance.now();
+  (function release() {
+    const now = performance.now();
+    if (now - lastWheel < 140 && now - from < 700) setTimeout(release, 60);
+    else if (!modal) lenis.start();
+  })();
+}
+function wireOpening() {
+  const ask = () => { if (autoplay && !modal && !frozen) goIn(); };
+  addEventListener("pointerdown", ask, { passive: true });
+  addEventListener("wheel", (e) => {
+    const fresh = e.timeStamp - lastWheel > 250; // one flick is many events: only its first one counts
+    lastWheel = e.timeStamp;
+    if (fresh) ask();
+  }, { passive: true });
+  addEventListener("keydown", (e) => {
+    if (!autoplay || modal || !isPlainKey(e)) return;
+    if (/^( |Arrow|Page|Home|End)/.test(e.key) && !e.target.closest?.("a, button")) e.preventDefault();
+    ask();
+  });
+  // something else moved the page (the scroll bar, find in page, a script): follow it
+  addEventListener("scroll", () => { if (autoplay && !frozen && scrollY > 4) land(); }, { passive: true });
+}
+
 calm.addEventListener("change", () => {
   still = calm.matches;
   lenis.options.smoothWheel = !still;
+});
+
+const inOut = (x) => (x < 0.5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2);
+initKeys({
+  stops,
+  film: {
+    ready: () => running && !autoplay && !frozen && !modal,
+    y: () => lenis.scroll,
+    scene: () => active,
+    // `quick` is a Tab press: focus lands when the scene is in, so it must not take long
+    move(y, quick, done) {
+      const after = () => requestAnimationFrame(() => requestAnimationFrame(done)); // the new frame is drawn by then
+      const duration = quick ? 0.5 : clamp(Math.abs(y - lenis.scroll) / 1100, 0.6, 1.5);
+      lenis.scrollTo(y, still ? { immediate: true, onComplete: after } : { duration, easing: inOut, onComplete: after });
+    },
+  },
 });
 
 // debug: freeze the loop on a scene time, e.g. __seek("blast", 2)
@@ -581,6 +598,7 @@ window.__seek = (slug, sec = 0) => {
   const time = typeof slug === "number" ? slug : timeOf(slug, sec);
   if (time == null) return null;
   frozen = true; autoplay = false;
+  document.documentElement.classList.add("film");
   t = clamp(time, 0, END);
   show(t); updateRunner(0, false); drawStars();
   return { t, gunReady, shot: active.slug };
@@ -602,23 +620,33 @@ async function loadGun() {
   }
 }
 
-makeGrain();
-buildAbout();
-viewport.insertBefore(starsCanvas, stage); // stars sit between the field colour and the (transparent) starry scenes
-viewport.insertBefore(wallEl, starsCanvas);
-stage.style.zIndex = "2";
-for (const el of [stage, gunCanvas]) Object.assign(el.style, { width: `${SW}px`, height: `${SH}px` });
-fit();
-addEventListener("resize", fit);
-// rotating across the portrait/landscape line swaps the scene layouts, which are built once: reload into the other one
-matchMedia(PORTRAIT_QUERY).addEventListener("change", (e) => { if (e.matches !== PORTRAIT) location.reload(); });
-loadGun();
-setTimeout(() => { gunReady = true; }, GUN_SAFETY_MS);
-// both faces are preloaded in index.html; start the film once they are in (or after the cap below)
-const fontsReady = Promise.all(['900 100px "Tektur"', '400 100px "Tiny5"'].map((f) => document.fonts.load(f)))
-  .catch((e) => console.error("fonts", e));
-Promise.race([fontsReady, new Promise((r) => setTimeout(r, 2500))]).then(() => {
+/**
+ * Called once by js/loader.js when the film and its fonts are in. The first frame looks exactly like the loading
+ * screen, so the swap cannot be seen. `pictures` resolves when the first page's images are ready (or were waited for
+ * long enough); `opened` is called when the first page appears.
+ */
+export function start({ straightIn = false, pictures = Promise.resolve(), opened = null } = {}) {
+  running = true; straight = straightIn; onOpen = opened;
+  history.scrollRestoration = "manual";
+  window.scrollTo(0, 0);
+  makeGrain();
+  buildAbout(C);
+  for (const el of [starsCanvas, gunCanvas, grainEl, hud, cueTextEl]) el.setAttribute("aria-hidden", "true");
+  viewport.insertBefore(starsCanvas, stage); // stars sit between the field colour and the (transparent) starry scenes
+  stage.style.zIndex = "2";
+  for (const el of [stage, gunCanvas]) Object.assign(el.style, { width: `${SW}px`, height: `${SH}px` });
   fit();
+  addEventListener("resize", fit);
+  // rotating across the portrait/landscape line swaps the scene layouts, which are built once: reload into the other one
+  matchMedia(PORTRAIT_QUERY).addEventListener("change", (e) => { if (e.matches !== PORTRAIT) location.reload(); });
+  wireOpening();
+  loadGun();
+  setTimeout(() => { gunReady = true; }, GUN_SAFETY_MS);
+  pictures.then(() => { picturesIn = true; });
+  if (still && !frozen) { t = REST_T; onOpen?.(); land(); }
+  show(t);
+  document.documentElement.classList.add("film");
   last = performance.now();
   requestAnimationFrame(frame);
-});
+  requestAnimationFrame(() => requestAnimationFrame(() => $("boot")?.classList.add("out"))); // once the film has painted under it
+}

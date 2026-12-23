@@ -7,6 +7,17 @@ export const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
 // href attributes for a content link: mailto opens in place, web links open a new tab
 export const linkAttrs = (url) => (/^mailto:/.test(url) ? `href="${esc(url)}"` : `href="${esc(url)}" target="_blank" rel="noopener"`);
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+// touch screens have no hover: hint copy says "tap" there, and rows and cards light up while pressed, instead of
+// staying lit after the tap
+export const TOUCH = typeof matchMedia === "function" && matchMedia("(hover: none)").matches;
+export const HOT = TOUCH ? ":active" : ":hover";
+// reduced motion: scenes with moves on their own clock ask this and show the finished frame instead
+export const isCalm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+// a phone on its side: the 1920x1080 frame is drawn very small there
+export const SHORT_WIDE = "@media (max-height: 480px) and (min-aspect-ratio: 4/5)";
+// animated pixel runner with its still first frame for reduced motion
+export const spriteHtml = (src, stillSrc, cls = "") =>
+  `<picture><source media="(prefers-reduced-motion: reduce)" srcset="${esc(stillSrc)}"><img class="sprite ${cls}" src="${esc(src)}" alt=""></picture>`;
 
 const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#$%&/<>+=";
