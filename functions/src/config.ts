@@ -5,6 +5,8 @@
 /** Cloud Functions region. Must match the Storage bucket location for the upload trigger. TBA: confirm with the project setup. */
 export const REGION = "asia-southeast1";
 
+/** Most copies of one function that may run at the same time, so a flood of calls cannot run up the bill. */
+export const MAX_INSTANCES = 20;
 
 /** Default event id until multiple events exist. */
 export const DEFAULT_EVENT_ID = "techrun-2027";
@@ -63,6 +65,17 @@ export const MAX_RECEIPT_BYTES = 10 * 1024 * 1024;
 /** GCash QR image limit, mirrored in storage.rules. */
 export const MAX_QR_BYTES = 5 * 1024 * 1024;
 
+/** Largest picture the server opens, in pixels. The biggest camera files are about 100 million. */
+export const MAX_IMAGE_PIXELS = 150_000_000;
+
+/* ---------- photo search ---------- */
+
+/** Photos in one page of search results. js/photos/search.js must use the same number. */
+export const SEARCH_PAGE_SIZE = 48;
+
+/** searchPhotos calls allowed per client IP per hour (kept high: mobile carriers share IPs). */
+export const SEARCH_LIMIT_PER_IP_HOUR = 1200;
+
 /* ---------- orders (manual GCash to each photographer) ---------- */
 
 export const CURRENCY = "PHP" as const;
@@ -83,11 +96,16 @@ export const MAX_OPEN_ORDERS_PER_EMAIL = 10;
 export const CREATE_ORDERS_LIMIT_PER_EMAIL_HOUR = 10;
 /** createOrders calls allowed per client IP per hour (kept high: mobile carriers share IPs). */
 export const CREATE_ORDERS_LIMIT_PER_IP_HOUR = 40;
+/** createOrders calls per client IP per hour that may read a cart at all, valid or not. */
+export const CREATE_ORDERS_TRIES_PER_IP_HOUR = 200;
 /**
  * createOrders calls allowed per hour across all buyers. Every call queues one email, so this caps how much
  * mail the public callable can send even if the per email and per IP limits are dodged.
  */
 export const CREATE_ORDERS_LIMIT_GLOBAL_HOUR = 300;
+
+/** submitReceipt calls allowed per order per hour. Each one opens an uploaded image. */
+export const RECEIPT_TRIES_PER_ORDER_HOUR = 20;
 
 /** Unpaid orders are deleted by the Firestore TTL policy on orders.expireAt after this long. */
 export const ORDER_UNPAID_TTL_MS = 7 * 24 * 60 * 60 * 1000;

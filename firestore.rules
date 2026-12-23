@@ -61,6 +61,11 @@ service cloud.firestore {
     match /orders/{orderId} {
       allow read: if signedIn() && resource.data.photographerUid == request.auth.uid;
       allow write: if false;
+
+      // Server only: the buyer's email and access token hashes.
+      match /private/{docId} {
+        allow read, write: if false;
+      }
     }
 
     // gcashRefs/, mail/ (Trigger Email queue) and rateLimits/ are server only and fall through to the deny below.

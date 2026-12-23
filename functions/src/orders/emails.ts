@@ -1,6 +1,6 @@
 // Order emails (pure builders) and the mail/ queue writer. Delivery is done by the Firebase Trigger Email
 // extension, which watches mail/ and expects { to, message: { subject, text, html } }.
-import type { Firestore, Transaction, WriteBatch } from "firebase-admin/firestore";
+import { Timestamp, type Firestore, type Transaction, type WriteBatch } from "firebase-admin/firestore";
 import { CURRENCY, EVENT_DISPLAY_NAME } from "../config";
 import { COLLECTIONS, type MailDoc, type Pesos } from "../types";
 
@@ -11,6 +11,9 @@ export function escapeHtml(s: string): string {
 export function formatPesos(amount: Pesos): string {
   return `${CURRENCY} ${amount.toLocaleString("en-PH")}`;
 }
+
+/** Queued emails hold addresses and order links. The TTL policy on mail.expireAt deletes them after this long. */
+const MAIL_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
 interface Paragraph {
   text: string;
@@ -93,5 +96,5 @@ export function orderRejectedMail(to: string, input: { code: string; reason: str
 /** Queues one email inside a transaction or batch. */
 export function queueMail(firestore: Firestore, writer: Transaction | WriteBatch, mail: MailDoc): void {
   const ref = firestore.collection(COLLECTIONS.mail).doc();
-  (writer as WriteBatch).set(ref, mail);
+  (writer as WriteBatch).set(ref, { ...mail, expireAt: Timestamp.fromMillis(Date.now() + MAIL_TTL_MS) });
 }

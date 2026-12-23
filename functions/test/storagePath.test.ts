@@ -70,3 +70,18 @@ describe("bibDocId", () => {
     expect(bibDocId("other-run", "1234")).not.toBe(bibDocId("techrun-2027", "1234"));
   });
 });
+
+describe("untrusted download file names", () => {
+  it("gives every name a working download header, even when it is cut in the middle of an emoji", () => {
+    for (const raw of [`${"a".repeat(115)}😀.jpg`, `${"😀".repeat(200)}.jpg`, "x\ud83d.jpg", "\udc00", "\n\r\0.jpg"]) {
+      const name = downloadFileName(raw, "id", "jpg", new Set());
+      expect(attachmentDisposition(name)).toMatch(/^attachment; filename="[\x20-\x7e]+"; filename\*=UTF-8''[\x21-\x7e]+$/);
+    }
+  });
+
+  it("removes invisible characters that would disguise the ending of a name", () => {
+    expect(sanitizeFileName("\u202Egpj.exe.jpg")).toBe("gpj.exe.jpg");
+    expect(sanitizeFileName("a\u200bb\ufeff.jpg")).toBe("ab.jpg");
+    expect(sanitizeFileName("../../etc/passwd")).toBe("passwd");
+  });
+});

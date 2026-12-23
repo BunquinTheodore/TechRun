@@ -1,5 +1,6 @@
 // Cloud Functions entry point (gen 2). Every deployed function is re-exported here.
 import { ensureApp } from "./firebase";
+import "./globalOptions";
 
 ensureApp();
 

@@ -53,6 +53,13 @@ describe("shouldSkipRun", () => {
       shouldSkipRun({ sourceGeneration: "1", pipelineState: "running", pipelineStartedAtMs: now - PIPELINE_LOCK_MS - 1 }, "1", now),
     ).toBe(false);
   });
+  it("skips the event fired by saving the clean original, during the run and after it", () => {
+    const running = { sourceGeneration: "1", pipelineState: "running" as const, pipelineStartedAtMs: now - 1000 };
+    expect(shouldSkipRun(running, "2", now)).toBe(true);
+    expect(shouldSkipRun({ sourceGeneration: "1", cleanGeneration: "2", pipelineState: "done" }, "2", now)).toBe(true);
+    expect(shouldSkipRun({ sourceGeneration: "1", cleanGeneration: "2", pipelineState: "done" }, "3", now)).toBe(false);
+    expect(shouldSkipRun({ sourceGeneration: "1", cleanGeneration: "2", pipelineState: "failed" }, "2", now)).toBe(false);
+  });
   it("retries a failed run", () => {
     expect(shouldSkipRun({ sourceGeneration: "1", pipelineState: "failed" }, "1", now)).toBe(false);
   });

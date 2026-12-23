@@ -7,6 +7,7 @@ import {
   CREATE_ORDERS_LIMIT_GLOBAL_HOUR,
   CREATE_ORDERS_LIMIT_PER_EMAIL_HOUR,
   CREATE_ORDERS_LIMIT_PER_IP_HOUR,
+  CREATE_ORDERS_TRIES_PER_IP_HOUR,
   CURRENCY,
   DOWNLOAD_URL_TTL_MS,
   ENFORCE_APP_CHECK,
@@ -15,14 +16,15 @@ import {
   MAX_RECEIPT_BYTES,
   ORDER_UNPAID_TTL_MS,
   PRICE_PER_PHOTO,
+  RECEIPT_TRIES_PER_ORDER_HOUR,
   REGION,
   siteOrigin,
 } from "../config";
 import { bucket, db } from "../firebase";
 import { attachmentDisposition, downloadFileName } from "../lib/fileName";
-import { clientIp, consumeRateLimit, HOUR_MS } from "../lib/rateLimit";
+import { clientIp, consumeRateLimit, HOUR_MS, rateLimitDocId } from "../lib/rateLimit";
 import { hashToken, newAccessToken } from "../lib/tokens";
-import { invalid, requireEmail, requireIdArray, requireText } from "../lib/validate";
+import { inboxKey, invalid, requireEmail, requireIdArray, requireText } from "../lib/validate";
 import {
   COLLECTIONS,
   PHOTO_PRIVATE_DOC,
@@ -39,6 +41,7 @@ import {
   type GetDownloadsResponse,
   type GetOrderRequest,
   type GetOrderResponse,
+  type OrderBuyer,
   type OrderDoc,
   type PhotoDoc,
   type PhotographerDoc,
@@ -48,7 +51,7 @@ import {
   type SubmitReceiptRequest,
   type SubmitReceiptResponse,
 } from "../types";
-import { IMAGE_CONTENT_TYPE, iso, objectInfo, parseOrderAccess, requireOrderForToken } from "./access";
+import { acceptImageUpload, iso, openOrder, orderBuyerRef, parseOrderAccess } from "./access";
 import { ordersCreatedMail, queueMail, receiptSubmittedMail } from "./emails";
 import {
   groupByPhotographer,
@@ -65,6 +68,7 @@ import {
 const BUYER_CALL = { region: REGION, enforceAppCheck: ENFORCE_APP_CHECK } as const;
 const MAX_BUYER_NAME = 80;
 const CODE_ATTEMPTS = 6;
+const MAX_DUPLICATES_NAMED = 20;
 /** Firestore allows at most 30 values in an `in` filter. */
 const IN_QUERY_LIMIT = 30;
 
@@ -78,13 +82,15 @@ function gcashDoc(uid: string) {
 
 /* ---------- createOrders ---------- */
 
-async function throttle(email: string, ip: string): Promise<void> {
+const TOO_MANY_ORDERS = "Too many orders in a short time. Try again in an hour.";
+
+async function throttle(inbox: string, ip: string): Promise<void> {
   const firestore = db();
   const [byEmail, byIp] = await Promise.all([
-    consumeRateLimit(firestore, { scope: "orders:email", subject: email, limit: CREATE_ORDERS_LIMIT_PER_EMAIL_HOUR, windowMs: HOUR_MS }),
+    consumeRateLimit(firestore, { scope: "orders:email", subject: inbox, limit: CREATE_ORDERS_LIMIT_PER_EMAIL_HOUR, windowMs: HOUR_MS }),
     consumeRateLimit(firestore, { scope: "orders:ip", subject: ip, limit: CREATE_ORDERS_LIMIT_PER_IP_HOUR, windowMs: HOUR_MS }),
   ]);
-  if (!byEmail || !byIp) throw new HttpsError("resource-exhausted", "Too many orders in a short time. Try again in an hour.");
+  if (!byEmail || !byIp) throw new HttpsError("resource-exhausted", TOO_MANY_ORDERS);
   // Checked last so calls refused above do not use up the shared allowance.
   const overall = await consumeRateLimit(firestore, {
     scope: "orders:global",
@@ -132,6 +138,21 @@ async function loadCart(photoIds: string[]): Promise<CartPhoto[]> {
   return cart;
 }
 
+/**
+ * The unpaid orders of one inbox, kept as a list under rateLimits/. It is read and written in the transaction that
+ * creates the orders, so parallel calls cannot pass the cap, and it expires with the last of them.
+ */
+function openOrdersRef(inbox: string) {
+  return db().collection(COLLECTIONS.rateLimits).doc(rateLimitDocId("orders:open", inbox, 0));
+}
+
+async function readOpenOrders(tx: Transaction, inbox: string): Promise<string[]> {
+  const ids = ((await tx.get(openOrdersRef(inbox))).get("orderIds") ?? []) as string[];
+  if (ids.length === 0) return [];
+  const orders = await tx.getAll(...ids.map((id) => db().collection(COLLECTIONS.orders).doc(id)));
+  return orders.filter((o) => o.get("status") === "awaiting_payment").map((o) => o.id);
+}
+
 export const createOrders = onCall<CreateOrdersRequest, Promise<CreateOrdersResponse>>(BUYER_CALL, async (request) => {
   const data = (request.data ?? {}) as Partial<CreateOrdersRequest>;
   const buyerName = requireText(data.buyerName, "buyerName", MAX_BUYER_NAME);
@@ -139,7 +160,12 @@ export const createOrders = onCall<CreateOrdersRequest, Promise<CreateOrdersResp
   const buyerEmail = requireEmail(data.buyerEmail, "buyerEmail");
   const photoIds = requireIdArray(data.photoIds, "photoIds", 1, MAX_PHOTOS_PER_CALL);
 
+  const inbox = inboxKey(buyerEmail);
+  const ip = clientIp(request.rawRequest?.headers?.["x-forwarded-for"], request.rawRequest?.ip);
+
   const firestore = db();
+  const mayTry = await consumeRateLimit(firestore, { scope: "orders:tries", subject: ip, limit: CREATE_ORDERS_TRIES_PER_IP_HOUR, windowMs: HOUR_MS });
+  if (!mayTry) throw new HttpsError("resource-exhausted", TOO_MANY_ORDERS);
   const groups = groupByPhotographer(await loadCart(photoIds));
 
   const photographerSnaps = await firestore.getAll(
@@ -158,25 +184,25 @@ export const createOrders = onCall<CreateOrdersRequest, Promise<CreateOrdersResp
   }
 
   // Throttled only once the cart is valid, so a stale cart does not use up the buyer's (or everyone's) allowance.
-  await throttle(buyerEmail, clientIp(request.rawRequest?.headers?.["x-forwarded-for"], request.rawRequest?.ip));
+  await throttle(inbox, ip);
   const codes = await uniqueCodes(groups.length);
 
   const now = Date.now();
-  const openOrders = firestore
-    .collection(COLLECTIONS.orders)
-    .where("buyerEmail", "==", buyerEmail)
-    .where("status", "==", "awaiting_payment")
-    .limit(MAX_OPEN_ORDERS_PER_EMAIL + 1);
-  // The open order cap is read and enforced in the same transaction as the writes, so parallel calls cannot overshoot it.
   const created = await firestore.runTransaction(async (tx) => {
-    const open = (await tx.get(openOrders)).size;
-    if (open + groups.length > MAX_OPEN_ORDERS_PER_EMAIL) {
+    const open = await readOpenOrders(tx, inbox);
+    if (open.length + groups.length > MAX_OPEN_ORDERS_PER_EMAIL) {
       throw new HttpsError(
         "resource-exhausted",
-        `You have ${open} unpaid orders. Pay or wait for them to expire before starting more (limit ${MAX_OPEN_ORDERS_PER_EMAIL}).`,
+        `You have ${open.length} unpaid orders. Pay or wait for them to expire before starting more (limit ${MAX_OPEN_ORDERS_PER_EMAIL}).`,
       );
     }
-    return writeOrders(tx, { buyerName, buyerEmail, groups, photographers, codes, now });
+    const orders = writeOrders(tx, { buyerName, buyerEmail, groups, photographers, codes, now });
+    tx.set(openOrdersRef(inbox), {
+      scope: "orders:open",
+      orderIds: [...open, ...orders.map((o) => o.orderId)],
+      expireAt: Timestamp.fromMillis(now + ORDER_UNPAID_TTL_MS),
+    });
+    return orders;
   });
   logger.info("orders created", { orders: created.map((o) => o.orderId), photos: photoIds.length });
   return created;
@@ -203,7 +229,6 @@ function writeOrders(tx: Transaction, { buyerName, buyerEmail, groups, photograp
     const doc: Omit<OrderDoc, "createdAt"> & { createdAt: FieldValue } = {
       code,
       buyerName,
-      buyerEmail,
       photographerUid: g.photographerUid,
       photographerName,
       photoIds: g.photoIds,
@@ -213,7 +238,6 @@ function writeOrders(tx: Transaction, { buyerName, buyerEmail, groups, photograp
       pricePerPhoto: PRICE_PER_PHOTO,
       currency: CURRENCY,
       status: "awaiting_payment",
-      accessTokenHashes: [hashToken(token)],
       receiptPath: null,
       gcashRef: null,
       duplicateRef: false,
@@ -226,6 +250,7 @@ function writeOrders(tx: Transaction, { buyerName, buyerEmail, groups, photograp
       expireAt: Timestamp.fromMillis(now + ORDER_UNPAID_TTL_MS),
     };
     tx.create(ref, doc);
+    tx.create(orderBuyerRef(ref), { email: buyerEmail, accessTokenHashes: [hashToken(token)] } satisfies OrderBuyer);
     created.push({ orderId: ref.id, code, token, url: orderPageUrl(ref.id, token), photographerName, amount: g.amount, count: g.count });
   }
   queueMail(
@@ -244,7 +269,7 @@ function writeOrders(tx: Transaction, { buyerName, buyerEmail, groups, photograp
 
 export const getOrder = onCall<GetOrderRequest, Promise<GetOrderResponse>>(BUYER_CALL, async (request) => {
   const access = parseOrderAccess(request.data);
-  const order = requireOrderForToken((await access.ref.get()).data() as OrderDoc | undefined, access.token);
+  const order = await openOrder(access);
   const p = (await db().collection(COLLECTIONS.photographers).doc(order.photographerUid).get()).data() as
     | Partial<PhotographerDoc>
     | undefined;
@@ -286,14 +311,24 @@ export const getOrder = onCall<GetOrderRequest, Promise<GetOrderResponse>>(BUYER
 
 /* ---------- submitReceipt ---------- */
 
-async function requireUploadedReceipt(path: string): Promise<void> {
-  const info = await objectInfo(path);
-  if (!info) invalid("Upload the receipt screenshot first.");
-  if (info.size <= 0 || info.size > MAX_RECEIPT_BYTES) invalid("The receipt image must be 10 MB or smaller.");
-  if (!IMAGE_CONTENT_TYPE.test(info.contentType)) invalid("The receipt must be a JPG, PNG or WEBP image.");
+/** Checks what was really uploaded and keeps only the picture. */
+async function acceptReceipt(path: string): Promise<void> {
+  const problem = await acceptImageUpload(path, MAX_RECEIPT_BYTES);
+  if (problem === "missing") invalid("Upload the receipt screenshot first.");
+  if (problem === "size") invalid("The receipt image must be 10 MB or smaller.");
+  if (problem === "type") invalid("The receipt must be a JPG, PNG or WEBP image.");
 }
 
-export const submitReceipt = onCall<SubmitReceiptRequest, Promise<SubmitReceiptResponse>>(BUYER_CALL, async (request) => {
+function requireOpenForReceipt(order: OrderDoc): void {
+  if (order.status !== "awaiting_payment" && order.status !== "rejected") {
+    throw new HttpsError("failed-precondition", "A receipt was already sent for this order.");
+  }
+}
+
+/** Receipts are opened in memory, so few run in one instance. */
+const RECEIPT_CALL = { ...BUYER_CALL, memory: "512MiB", concurrency: 10 } as const;
+
+export const submitReceipt = onCall<SubmitReceiptRequest, Promise<SubmitReceiptResponse>>(RECEIPT_CALL, async (request) => {
   const access = parseOrderAccess(request.data);
   const data = (request.data ?? {}) as Partial<SubmitReceiptRequest>;
   const gcashRef = normalizeGcashRef(data.gcashRef);
@@ -302,17 +337,16 @@ export const submitReceipt = onCall<SubmitReceiptRequest, Promise<SubmitReceiptR
   const receiptPath = data.receiptPath;
 
   // Token first, so an invalid link learns nothing about uploaded files.
-  requireOrderForToken((await access.ref.get()).data() as OrderDoc | undefined, access.token);
-  await requireUploadedReceipt(receiptPath);
-
+  requireOpenForReceipt(await openOrder(access));
   const firestore = db();
+  const mayTry = await consumeRateLimit(firestore, { scope: "receipt:order", subject: access.orderId, limit: RECEIPT_TRIES_PER_ORDER_HOUR, windowMs: HOUR_MS });
+  if (!mayTry) throw new HttpsError("resource-exhausted", "Too many tries for this order. Try again in an hour.");
+  await acceptReceipt(receiptPath);
+
   const refDoc = firestore.collection(COLLECTIONS.gcashRefs).doc(gcashRef);
   const result = await firestore.runTransaction(async (tx) => {
-    const [orderSnap, refSnap] = await Promise.all([tx.get(access.ref), tx.get(refDoc)]);
-    const order = requireOrderForToken(orderSnap.data() as OrderDoc | undefined, access.token);
-    if (order.status !== "awaiting_payment" && order.status !== "rejected") {
-      throw new HttpsError("failed-precondition", "A receipt was already sent for this order.");
-    }
+    const [order, refSnap] = await Promise.all([openOrder(access, tx), tx.get(refDoc)]);
+    requireOpenForReceipt(order);
     // A resubmission with a corrected reference frees the old one, so a mistyped number that belongs to someone
     // else's real payment is not flagged as a duplicate later.
     const oldRefDoc =
@@ -330,6 +364,11 @@ export const submitReceipt = onCall<SubmitReceiptRequest, Promise<SubmitReceiptR
     const used = refSnap.exists ? ((refSnap.data() as GcashRefDoc).orderIds ?? []) : [];
     const others = used.filter((id) => id !== access.orderId);
     const duplicateRef = others.length > 0;
+    // The photographer reads this order, so it names only their own other orders.
+    const known = duplicateRef
+      ? await tx.getAll(...others.slice(-MAX_DUPLICATES_NAMED).map((id) => firestore.collection(COLLECTIONS.orders).doc(id)))
+      : [];
+    const duplicateOrderIds = known.filter((o) => o.get("photographerUid") === order.photographerUid).map((o) => o.id);
     if (oldRefDoc && oldRefSnap?.exists) {
       const remaining = ((oldRefSnap.data() as GcashRefDoc).orderIds ?? []).filter((id) => id !== access.orderId);
       if (remaining.length === 0) tx.delete(oldRefDoc);
@@ -345,7 +384,7 @@ export const submitReceipt = onCall<SubmitReceiptRequest, Promise<SubmitReceiptR
       gcashRef,
       receiptPath,
       duplicateRef,
-      duplicateOrderIds: others.slice(0, 20),
+      duplicateOrderIds,
       rejectReason: null,
       submittedAt: FieldValue.serverTimestamp(),
       expireAt: null,
@@ -402,7 +441,7 @@ async function signedFile(
 
 export const getDownloads = onCall<GetDownloadsRequest, Promise<GetDownloadsResponse>>(BUYER_CALL, async (request) => {
   const access = parseOrderAccess(request.data);
-  const order = requireOrderForToken((await access.ref.get()).data() as OrderDoc | undefined, access.token);
+  const order = await openOrder(access);
   if (order.status !== "approved") {
     throw new HttpsError("failed-precondition", "Downloads open once the photographer confirms your payment.");
   }
