@@ -17,9 +17,10 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--ink); }
-html { scrollbar-width: none; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
-html::-webkit-scrollbar { display: none; }
-html.locked { overflow: hidden; }
+html { -webkit-text-size-adjust: 100%; }
+/* the film's own page: its scroll is the timeline, so no bar */
+html.film { scrollbar-width: none; overscroll-behavior: none; }
+html.film::-webkit-scrollbar { display: none; }
 html.lenis, html.lenis body { height: auto; }
 .lenis.lenis-smooth { scroll-behavior: auto !important; }
 html, body { cursor: var(--cur-arrow); }
@@ -28,20 +29,22 @@ a, button, .chip, [data-waitlist], [role="button"],
 #stage a, #stage button, #stage .chip, #stage [data-waitlist] { cursor: var(--cur-hand); } /* #stage beats scene-scoped cursor: inherit */
 
 /* ---- frame ---- */
-#viewport { position: fixed; inset: 0; overflow: hidden; background: var(--ink); transition: background-color .25s; }
+#viewport { position: fixed; inset: 0; overflow: hidden; background: var(--ink); visibility: hidden; }
+.film #viewport { visibility: visible; }
 #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
 #gun { position: absolute; inset: 0; width: 1920px; height: 1080px; z-index: 10; pointer-events: none; }
-#wall { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: center / cover no-repeat; }
 #stars { position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .4s; }
-.scene { position: absolute; inset: 0; visibility: hidden; overflow: hidden; }
+/* not clipped to the 16:9 frame: circle wipes and flashes run on into the margins, up to the edge of #viewport, and
+   the field colour (repeated as a blur-free shadow) fills those margins too */
+.scene { position: absolute; inset: 0; visibility: hidden; }
 .scene.on { visibility: visible; }
-.scene.ink { background: var(--ink); color: var(--paper); }
-.scene.lime { background: var(--lime); color: var(--ink); }
-.scene.cyan { background: var(--cyan); color: var(--ink); }
-.scene.orange { background: var(--orange); color: var(--ink); }
-.scene.paper { background: var(--paper); color: var(--ink); }
-.scene.quad { background: var(--ink); color: var(--ink); }
-.scene.ink.starry { background: transparent; }
+.scene.ink { --field: var(--ink); color: var(--paper); }
+.scene.lime { --field: var(--lime); color: var(--ink); }
+.scene.cyan { --field: var(--cyan); color: var(--ink); }
+.scene.orange { --field: var(--orange); color: var(--ink); }
+.scene.paper { --field: var(--paper); color: var(--ink); }
+.scene.quad { --field: var(--ink); color: var(--ink); }
+.scene:not(.starry) { background: var(--field); box-shadow: 0 0 0 3000px var(--field); }
 .scene * { pointer-events: none; }
 .scene a, .scene button, .scene .chip { pointer-events: auto; }
 .abs { position: absolute; }
@@ -80,6 +83,77 @@ a, button, .chip, [data-waitlist], [role="button"],
 .links a, a.lnk { font: 700 20px/1 var(--mono); letter-spacing: .2em; text-transform: uppercase; color: inherit;
   text-decoration: none; border-bottom: 2px solid var(--accent); padding-bottom: 10px; white-space: nowrap; }
 .lime .links a, .lime a.lnk, .cyan .links a, .cyan a.lnk, .orange .links a, .orange a.lnk { border-color: var(--ink); }
+
+/* ---- loading screen (#boot in index.html) ----
+   READY is lit, SET. is an outline, the bar fills with what has really arrived (js/loader.js sets --p). Sizes are stage
+   px times --u, the same frame and the same numbers as js/scenes/boot.js, so the film's first scene takes over unseen. */
+:root { --vh: 100vh; }
+@supports (height: 100dvh) { :root { --vh: 100dvh; } }
+#boot { --u: min(100vw / 1920, var(--vh) / 1080); --cy: 50%; --fs: 416; --h: 343; --eye: 399; --bar: 367; --bar-w: 600; --p: .08;
+  position: fixed; inset: 0; z-index: 30; background: var(--ink); color: var(--paper); }
+#boot > * { position: absolute; margin: 0; }
+#boot .bt-eye { left: 0; right: 0; justify-content: center; top: calc(var(--cy) - var(--eye) * var(--u)); font-size: max(20 * var(--u), 12px); }
+.bt-ready, .bt-set { position: absolute; display: block; height: calc(.625 * var(--fs) * var(--u)); overflow: visible; fill: currentColor; }
+.bt-ready { left: calc(50% - 1.55 * var(--fs) * var(--u)); width: calc(2.955 * var(--fs) * var(--u));
+  top: calc(var(--cy) - (var(--h) - .0975 * var(--fs)) * var(--u)); }
+.bt-set { left: calc(50% - 1.04 * var(--fs) * var(--u)); width: calc(1.935 * var(--fs) * var(--u));
+  top: calc(var(--cy) + .0975 * var(--fs) * var(--u)); fill: none; stroke: rgba(var(--paper-rgb), .38); stroke-width: .06; }
+#boot .bt-bar { left: calc(50% - var(--bar-w) / 2 * var(--u)); width: calc(var(--bar-w) * var(--u)); height: max(6 * var(--u), 3px);
+  top: calc(var(--cy) + var(--bar) * var(--u)); background: rgba(var(--paper-rgb), .16); }
+#boot .bt-bar::after { content: ""; position: absolute; inset: 0; background: var(--grad);
+  clip-path: inset(0 calc(100% - var(--p) * 100%) 0 0); transition: clip-path .12s ease-out; }
+@media (max-aspect-ratio: 4/5) {
+  #boot { --u: min(100vw / 1080, (var(--vh) - 176px) / 1400); --cy: calc(50% - 48px); --fs: 320; --h: 264; --eye: 328; --bar: 288; --bar-w: 480; }
+  #boot .bt-eye { font-size: max(28 * var(--u), 12px); }
+}
+#boot.out { visibility: hidden; }
+/* the film cannot start: the plain first page is the page */
+.static :is(#boot, #hud, #act, #cueText, #grain, #viewport) { display: none; }
+@media (scripting: none) { :is(#boot, #hud, #act) { display: none; } }
+/* and if not even js/loader.js arrives, the loading screen leaves by itself */
+html:not(.loading) :is(#boot, #hud, #act) { animation: bootGiveUp 0s linear 9s forwards; }
+@keyframes bootGiveUp { to { visibility: hidden; } }
+/* lime circle that opens the first page for whoever goes straight in (js/main.js goIn) */
+#go { position: absolute; inset: 0; z-index: 3; background: var(--lime); pointer-events: none; }
+
+/* ---- first page as plain HTML (#about-text) ---- */
+.film #about-text { position: fixed; top: 0; left: 0; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; pointer-events: none; }
+html:not(.film) #about-text { --pad: clamp(20px, 6.8vw, 130px); position: relative; box-sizing: border-box; min-height: var(--vh);
+  padding: clamp(28px, 5vw, 58px) var(--pad); color: var(--ink);
+  background: linear-gradient(rgba(var(--lime-rgb), .8), rgba(var(--lime-rgb), .8)), var(--lime) url(../assets/img/bg/bliss.webp) center / cover; }
+#about-text :is(p, ul, h1) { margin: 0; padding: 0; }
+.fp-top { display: flex; align-items: center; gap: 24px; padding-bottom: 24px; border-bottom: 3px solid; }
+.fp-top img { display: block; width: auto; height: clamp(40px, 5vw, 64px); }
+.fp-top p, .fp-small, .fp-reg, .fp-dist i, .fp-links span, .fp-foot { font: 600 12px/1.6 var(--mono); letter-spacing: .16em; text-transform: uppercase; }
+.fp-hero { display: grid; gap: 40px 72px; align-items: end; padding: clamp(40px, 8vw, 104px) 0 clamp(40px, 6vw, 72px); }
+#about-text .fp-name { font-weight: 400; }
+/* TECHRUN is 4.4em wide: it always fills the column */
+.fp-name .pixel { display: block; font-size: min((100vw - 2 * var(--pad)) / 4.42, 232px); line-height: .84; }
+.fp-year { display: block; margin-top: .16em; font: 700 min((100vw - 2 * var(--pad)) / 4.1, 240px)/.8 var(--sans); letter-spacing: .3em; }
+.fp-side { display: grid; gap: 14px; }
+.fp-tag { font: 600 clamp(24px, 3vw, 40px)/1.16 var(--sans); }
+.fp-dist { list-style: none; display: grid; border-top: 3px solid; }
+.fp-dist li { display: grid; grid-template-columns: 5.4rem 1fr; gap: 2px 16px; align-items: baseline; padding: 14px 0; border-bottom: 1px solid rgba(var(--ink-rgb), .4); }
+.fp-dist b { grid-row: 1 / span 2; align-self: center; font: 900 44px/1 var(--sans); font-stretch: 75%; letter-spacing: -.02em; }
+.fp-dist span { font: 700 18px/1.2 var(--sans); text-transform: uppercase; letter-spacing: .06em; }
+.fp-dist i { font-style: normal; letter-spacing: .06em; }
+.fp-links { list-style: none; margin-top: 40px !important; border-bottom: 2px solid; }
+.fp-links a { display: grid; gap: 4px 24px; align-content: center; min-height: 68px; padding: 10px 0; border-top: 2px solid; color: inherit; text-decoration: none;
+  transition: background-color .15s, color .15s, padding-left .2s; }
+.fp-links b { font: 900 clamp(18px, 5vw, 32px)/1 var(--sans); font-stretch: 75%; text-transform: uppercase; overflow-wrap: anywhere; }
+.fp-links a:is(:hover, :focus-visible) { background: var(--ink); color: var(--paper); padding-left: 16px; }
+.fp-links a:active { color: var(--lime); }
+.fp-foot { padding-top: 28px !important; }
+@media (min-width: 760px) {
+  .fp-dist { grid-template-columns: repeat(3, 1fr); column-gap: 40px; }
+  .fp-links a { grid-template-columns: 220px 1fr; align-items: center; }
+}
+@media (min-width: 1080px) {
+  .fp-hero { grid-template-columns: 1fr 340px; }
+  .fp-name .pixel { font-size: min((100vw - 2 * var(--pad) - 412px) / 4.42, 232px); }
+  .fp-year { font-size: min((100vw - 2 * var(--pad) - 412px) / 4.1, 240px); }
+}
 
 /* ---- hud, grain, cue ---- */
 #hud, #grain, #act { position: fixed; pointer-events: none; }
@@ -129,7 +203,9 @@ a, button, .chip, [data-waitlist], [role="button"],
 #ring::after { content: ""; position: absolute; inset: 44%; border-radius: 50%; background: var(--accent); }
 #stage .chip { transition: background-color .2s, border-color .2s, color .2s; }
 #stage .chip.on { background: var(--accent); border-color: var(--accent); color: var(--ink); box-shadow: 0 0 18px rgba(var(--accent-rgb), .55); }
-#stage a:focus-visible, #stage .chip:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; box-shadow: 0 0 0 8px rgba(var(--ink-rgb), .85); }
+/* two-tone, so it shows on the light and on the dark pages; sized in real pixels however small the stage is drawn */
+#stage :is(a, button, .chip):focus-visible { outline: calc(3px * var(--k, 1)) solid var(--accent); outline-offset: calc(2px * var(--k, 1));
+  box-shadow: 0 0 0 calc(7px * var(--k, 1)) rgba(var(--ink-rgb), .9); }
 
 /* ---- scene pieces ---- */
 .card { position: absolute; border: 2px solid currentColor; padding: 28px; }
@@ -144,10 +220,6 @@ a, button, .chip, [data-waitlist], [role="button"],
 .cert { position: absolute; width: 380px; height: 270px; border: 2px solid var(--paper); padding: 24px; display: grid;
   align-content: space-between; color: var(--paper); text-decoration: none; background: rgba(var(--ink-rgb), .85); }
 .cert::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--accent); }
-#about-text { position: fixed; top: 0; left: 0; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
-  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; pointer-events: none; }
-.nojs { position: relative; z-index: 70; margin: 0; padding: 72px; color: var(--paper); font: 16px/1.5 system-ui, sans-serif; }
-
 /* ---- TechRun brand pieces ---- */
 .pixel { font-family: var(--pixel); font-weight: 400; letter-spacing: .02em; text-transform: uppercase; -webkit-font-smoothing: none; }
 .grad-text { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
@@ -193,12 +265,16 @@ a, button, .chip, [data-waitlist], [role="button"],
   #act { gap: 8px; font-size: 12px; letter-spacing: .18em; bottom: calc(var(--hud-e) + 2px); }
   #act img { height: 20px; }
 }
-@media (prefers-reduced-motion: reduce) { #runner { display: none; } }
+/* phones held sideways: half the sprite's size, which is still its own pixel grid on a 2x screen */
+@media (max-height: 480px) and (min-aspect-ratio: 4/5) { :root { --rs: 32px; } }
+@media (prefers-reduced-motion: reduce) {
+  #runner { display: none; }
+  #grain { animation: none; }
+  #boot.out { opacity: 0; transition: opacity .2s, visibility 0s .2s; } /* the finished first page fades in under it */
+}
 
 /* ---- portrait (phones): a 1080x1920 frame; scene layouts come from js/stage.js ---- */
 /* portrait stage size is set by main.js from js/stage.js (width 1080, height fitted to the phone) */
-/* the frame is letterboxed on phones: let iris wipes spill into the margin so the field change is seamless */
-.portrait .scene { overflow: visible; }
 .portrait .eyebrow { font-size: 28px; }
 .portrait .links a, .portrait a.lnk { font-size: 28px; }
 

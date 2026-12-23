@@ -1,6 +1,6 @@
 // Scenes 01-04: access-granted, collapse-to-the-dot, name, word-burst.
 import { pad, q, qa, esc, decode, linkAttrs } from "./util.js";
-import { PORTRAIT, SW, DH, lay } from "../stage.js";
+import { PORTRAIT, SW, SH, DH, lay, floor } from "../stage.js";
 
 // ---------- 02 / 03 shared "READY / SET." block ----------
 const READY = "READY", SET = "SET.";
@@ -11,42 +11,50 @@ const RB_FS = lay(416, 320);
 const RB_H = Math.round(RB_FS * 0.824);        // one READY / SET line
 // vertical offsets from the frame centre, following the type size
 const RB = { eye: RB_H + lay(56, 64), bar: RB_H + 24, foot: RB_H + lay(52, 60) };
-function readyBlock(p) {
+// The loading screen (#boot in index.html, css/style.css) draws this same block before any script runs, so a change of
+// size or place here has to be made there too.
+function readyBlock(p, eyebrow) {
   const line = `position:absolute;left:0;width:${SW}px;text-align:center;white-space:nowrap;font-size:${RB_FS}px;line-height:.82`;
   return `
 <div class="${p}grp" style="position:absolute;inset:0;transform-origin:${CX}px ${CY}px">
-  <div class="eyebrow ${p}eye" style="position:absolute;left:0;width:${SW}px;justify-content:center;top:${CY - RB.eye}px;font-size:${lay(20, 28)}px">Runner cleared</div>
+  <div class="eyebrow ${p}eye" style="position:absolute;left:0;width:${SW}px;justify-content:center;top:${CY - RB.eye}px;font-size:${floor(lay(20, 28))}">${esc(eyebrow)}</div>
   <div class="pixel ${p}l1" style="${line};top:${CY - RB_H}px">${READY}</div>
   <div class="pixel ${p}l2" style="${line};top:${CY}px;color:var(--lime)">${SET}</div>
-  <div class="grad-bg ${p}bar" style="position:absolute;left:${CX - lay(300, 240)}px;width:${lay(600, 480)}px;top:${CY + RB.bar}px;height:6px;transform-origin:0 50%"></div>
-  <div class="mono ${p}foot" style="position:absolute;left:0;width:${SW}px;text-align:center;top:${CY + RB.foot}px;font-size:${lay(20, 28)}px;color:var(--ash)">Check-in complete &nbsp;·&nbsp; start line open</div>
+  <div class="grad-bg ${p}bar" style="position:absolute;left:${CX - lay(300, 240)}px;width:${lay(600, 480)}px;top:${CY + RB.bar}px;height:${floor(6, 3)};transform-origin:0 50%"></div>
+  <div class="mono ${p}foot" style="position:absolute;left:0;width:${SW}px;text-align:center;top:${CY + RB.foot}px;font-size:${floor(lay(20, 28))};line-height:1.5;color:var(--ash)">Check-in complete${lay(" &nbsp;·&nbsp; ", "<br>")}start line open</div>
   <i class="${p}line" style="position:absolute;left:${lay(160, 60)}px;width:${SW - 2 * lay(160, 60)}px;top:${CY - 1}px;height:3px;background:var(--lime);box-shadow:0 0 22px var(--lime),0 0 50px var(--lime);opacity:0"></i>
 </div>`;
 }
 
-function accessHtml() {
-  return readyBlock("ag-") + `<div class="ag-flash" style="position:absolute;left:0;right:0;top:-800px;bottom:-800px;background:var(--lime);opacity:0;z-index:9"></div>`;
+function accessHtml(C) {
+  return readyBlock("ag-", C.brand.title) + `<div class="ag-flash" style="position:absolute;inset:-800px;background:var(--lime);opacity:0;z-index:9"></div>`;
 }
 
+// Opens on the loading screen's last frame: READY lit, SET. still an outline, the bar full. Then SET. lights up.
 function accessAnim(root, tl) {
-  tl.fromTo(q(root, ".ag-flash"), { opacity: 0.5 }, { opacity: 0, duration: 0.35, ease: "power2.out" }, 0);
-  const eye = q(root, ".ag-eye"), l1 = q(root, ".ag-l1"), l2 = q(root, ".ag-l2");
-  for (const [el, t, at, dur] of [[eye, "RUNNER CLEARED", 0.05, 0.45], [l1, READY, 0.1, 0.45], [l2, SET, 0.3, 0.5]]) {
-    tl.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.01 }, at);
-    decode(tl, el, t, at, dur);
+  const eye = q(root, ".ag-eye"), l2 = q(root, ".ag-l2"), foot = q(root, ".ag-foot");
+  const outline = document.querySelector("#boot .bt-set")?.cloneNode(true);
+  if (outline) {
+    q(root, ".ag-grp").append(outline);
+    outline.style.cssText = `--u:1px;--fs:${RB_FS};--cy:${CY}px`;
+    tl.fromTo(outline, { opacity: 1 }, { opacity: 0, duration: 0.01 }, 0.06);
   }
-  tl.from(q(root, ".ag-bar"), { scaleX: 0, duration: 0.6, ease: "power3.out" }, 0.4);
-  tl.from(q(root, ".ag-foot"), { opacity: 0, y: 14, duration: 0.4, ease: "power3.out" }, 0.7);
+  tl.fromTo(q(root, ".ag-flash"), { opacity: 0 }, { opacity: 0.5, duration: 0.02, ease: "none" }, 0.04);
+  tl.to(q(root, ".ag-flash"), { opacity: 0, duration: 0.35, ease: "power2.out" }, 0.06);
+  tl.fromTo(l2, { opacity: 0 }, { opacity: 1, duration: 0.01 }, 0.06);
+  decode(tl, l2, SET, 0.06, 0.4);
+  decode(tl, eye, "RUNNER CLEARED", 0.06, 0.45);
+  tl.from(foot, { opacity: 0, y: 14, duration: 0.35, ease: "power3.out" }, 0.4);
 }
 
 function collapseHtml() {
-  return readyBlock("cd-") + `
+  return readyBlock("cd-", "Runner cleared") + `
 <i class="cd-r1" style="position:absolute;left:${CX - 42}px;top:${CY - 42}px;width:84px;height:84px;border-radius:50%;border:2px solid var(--lime)"></i>
 <i class="cd-r2" style="position:absolute;left:${CX - 42}px;top:${CY - 42}px;width:84px;height:84px;border-radius:50%;border:2px solid var(--cyan)"></i>
 <i class="cd-hx" style="position:absolute;left:${CX - 200}px;width:400px;top:${CY - 1}px;height:1px;background:rgba(var(--paper-rgb),.45)"></i>
 <i class="cd-vx" style="position:absolute;top:${CY - 200}px;height:400px;left:${CX - 1}px;width:1px;background:rgba(var(--paper-rgb),.45)"></i>
 <i class="cd-dot" style="position:absolute;left:${CX - 12}px;top:${CY - 12}px;width:24px;height:24px;border-radius:50%;background:var(--lime);box-shadow:0 0 27px var(--lime),0 0 70px rgba(var(--lime-rgb),.65);z-index:12"></i>
-<div class="mono cd-cap" style="position:absolute;left:0;width:${SW}px;text-align:center;top:${CY + 90}px;font-size:${lay(20, 28)}px;color:var(--ash)">Start line &nbsp;·&nbsp; KM 0</div>`;
+<div class="mono cd-cap" style="position:absolute;left:0;width:${SW}px;text-align:center;top:${CY + 90}px;font-size:${floor(lay(20, 28))};color:var(--ash)">Start line &nbsp;·&nbsp; KM 0</div>`;
 }
 
 function collapseAnim(root, tl) {
@@ -74,19 +82,15 @@ const NAME_FS = lay(232, 204);   // TECHRUN (Tiny5), one line on desktop and por
 const YEAR_FS = lay(280, 168);   // 2027 (Tektur), about as wide as TECHRUN on desktop
 const YEAR_LS = lay(0.3, 0.5);   // 2027 letter spacing (em)
 const LOGO_RATIO = 363 / 193;    // C.assets.logo.black is 363 x 193
-// desktop: a two column grid inside the 130px margins. Wordmark left; one right column (x SIDE.x, as tall as the
-// wordmark) holds tagline, waitlist and details, with the runner under the rule above it. Portrait centres one column.
-const NM = lay(
-  { m: 130, logoX: 130, logoY: 58, logoH: 76, metaX: 300, metaY: 80, metaFs: 20, ruleY: 166, ruleW: 1660, blockY: 344,
-    runX: 1426, runY: 184, runS: 144, ctaX: 940, ctaY: 420, ctaW: 420, regH: 108, regFs: 40, noteFs: 16, partnerH: 56,
-    titleX: 1240, titleY: 716, titleW: 590, eyeFs: 20, tagFs: 40, botY: 900, botFs: 20 },
-  { m: 90, logoX: 465, logoY: 40, logoH: 80, metaX: 0, metaY: 144, metaFs: 24, ruleY: 212, ruleW: 900, blockY: 404,
-    runX: 468, runY: 224, runS: 144, ctaX: 90, ctaY: 800, ctaW: 900, regH: 120, regFs: 52, noteFs: 24, partnerH: 56,
-    titleX: 90, titleY: 1136, titleW: 900, eyeFs: 28, tagFs: 40, botY: 1284, botFs: 24 },
-);
-const REG_W = lay(560, 640);
-// desktop right column: spans the wordmark block (top of TECH to the foot of 2027)
-const SIDE = { x: 1230, w: 560, top: 344, bottom: 804 };  // same band as the wordmark; runner centred above it
+// desktop: a two column grid inside the 130px margins. Wordmark left; one right column (SIDE, as tall as the wordmark)
+// holds tagline, waitlist and details, with the runner under the rule above it.
+const NM = { m: 130, logoX: 130, logoY: 58, metaX: 300, metaY: 80, ruleY: 166, ruleW: 1660, blockY: 344 };
+const SIDE = { x: 1230, w: 560, top: 344, h: 460 };  // same band as the wordmark; runner centred above it
+const ROOMY = SH > DH;         // a tall phone: more height than the 1400px design frame
+const RUN_S = lay(144, ROOMY ? 156 : 124), LOGO_H = lay(76, ROOMY ? 92 : 76);
+// portrait: one centred column over the whole stage (taller phones get more air between its four groups). It starts
+// between the HUD corners, 18px above the frame, because short phones need every pixel.
+const COL = { x: 90, w: 900, top: Math.round((DH - SH) / 2), lift: "18px * var(--k)" };
 
 // main hero button: the waitlist dialog until REGISTER_URL is set in content.js, then the registration link
 const ARROW = `<svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M8 6h10v10" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/></svg>`;
@@ -104,82 +108,81 @@ const word = (t) => `<span class="mask nm-m"><span>${esc(t)}</span></span>`;
 function nameHtml(C) {
   const B = C.brand, L = B.lines, A = C.assets, O = C.organizer, R = C.register, WL = C.waitlist;
   const S = '.scene[data-slug="name"]';
-  const logoW = Math.round(NM.logoH * LOGO_RATIO);
-  const align = PORTRAIT ? "center" : "left";
+  const logoW = Math.round(LOGO_H * LOGO_RATIO);
   const flexAlign = PORTRAIT ? "center" : "flex-start";
+  const logo = `<img class="nm-mark" src="${esc(A.logo.black)}" alt="${esc(B.name)}" width="${logoW}" height="${LOGO_H}">`;
+  const org = `<div class="nm-meta nm-top">${esc(O.label)} ${esc(B.org)}</div>`;
+  const runner = `<img class="nm-run" src="${esc(A.runnerStatic.cyber)}" alt="" width="256" height="256">`;
   // the wordmark is one word (TECHRUN) on one line, as in the brand lockup
-  const tech = `<div class="pixel nm-tech nm-one">${word(L[0])}${word(L[1])}</div>`;
-  const metaPos = PORTRAIT ? `;width:${SW}px;text-align:center` : "";
-  const blockPos = PORTRAIT ? `left:0;width:${SW}px;transform-origin:50% 100%` : `left:${NM.m}px;transform-origin:0 100%`;
+  const block = `<div class="nm-block">
+  <div class="pixel nm-tech">${word(L[0])}${word(L[1])}</div>
+  <div class="nm-row"><div class="nm-year">${word(L[2])}</div><span class="nm-pw"><i class="iris nm-iris" style="left:0;top:50%"></i></span></div>
+</div>`;
+  const cta = `<div class="nm-cta">${heroCta(R, WL, B)}`;
+  const partner = `<img class="nm-partner nm-c" src="${esc(A.irunph)}" alt="iRunPH" width="439" height="160">`;
+  const title = `<div class="eyebrow">${esc(O.line)}</div>`;
+  const place = `<div class="nm-meta nm-loc">${esc(C.location.city)}, ${esc(C.location.country)}<br>${esc(C.location.venue)} &nbsp;·&nbsp; ${esc(O.date)}</div>`;
   return `
 <style>
-  ${S} .nm-meta { position:absolute; font:600 ${NM.metaFs}px/1.6 var(--mono); letter-spacing:.22em; text-transform:uppercase; color:var(--ink); white-space:nowrap; }
-  ${S} .nm-tech { font-size:${NAME_FS}px; line-height:.84; letter-spacing:.02em; }
-  ${S} .nm-one { display:flex; justify-content:${flexAlign}; }
+  ${S} .nm-mark { display:block; width:${logoW}px; height:${LOGO_H}px; }
+  ${S} .nm-meta { font:600 ${floor(lay(20, 26), lay(10, 12))}/${lay(1.6, 1.5)} var(--mono); letter-spacing:${lay(".22em", ".16em")}; text-transform:uppercase; color:var(--ink); white-space:nowrap; }
+  ${S} .nm-rule { display:block; height:3px; background:var(--ink); transform-origin:${lay("0", "50%")} 50%; }
+  ${S} .nm-block { z-index:5; transform-origin:${lay("0", "50%")} 100%; }
+  ${S} .nm-tech { display:flex; justify-content:${flexAlign}; font-size:${NAME_FS}px; line-height:.84; letter-spacing:.02em; }
   ${S} .nm-year { font:700 ${YEAR_FS}px/.8 var(--sans); letter-spacing:${YEAR_LS}em; margin-right:-${YEAR_LS}em; }
-  ${S} .nm-row { display:flex; align-items:flex-end; justify-content:${flexAlign}; }
+  ${S} .nm-row { display:flex; align-items:flex-end; justify-content:${flexAlign}; margin-top:${lay(36, 30)}px; }
   ${S} .nm-pw { position:relative; display:inline-block; width:0; height:.4em; font-size:${YEAR_FS}px; }
   ${S} .nm-pw .iris { width:3400px; height:3400px; background:var(--ink); z-index:30; margin:0; border-radius:0; }
-  ${S} .nm-run { position:absolute; left:${NM.runX}px; top:${NM.runY}px; width:${NM.runS}px; height:${NM.runS}px; z-index:2; image-rendering:pixelated; }
-  ${S} .nm-cta { position:absolute; left:${NM.ctaX}px; top:${NM.ctaY}px; width:${NM.ctaW}px; z-index:6; display:grid; justify-items:center; gap:${lay(20, 24)}px; text-align:center; }
-  ${S} .nm-reg { position:relative; display:flex; border:0; padding:0; white-space:nowrap; align-items:center; justify-content:center; gap:18px; width:${REG_W}px; height:${NM.regH}px;
-    background:var(--ink); color:var(--lime); text-decoration:none; font:900 ${NM.regFs}px/1 var(--sans); font-stretch:75%; letter-spacing:.02em;
-    text-transform:uppercase; box-shadow:0 18px 40px rgba(var(--ink-rgb),.28); transition:color .2s, top .2s; top:0; }
+  ${S} .nm-run { display:block; width:${RUN_S}px; height:${RUN_S}px; image-rendering:pixelated; }
+  ${S} .nm-reg { position:relative; display:flex; border:0; padding:0 44px; white-space:nowrap; align-items:center; justify-content:center; gap:18px;
+    min-width:${lay(560, 640)}px; height:${floor(lay(108, 136), lay(44, 50))}; background:var(--ink); color:var(--lime); text-decoration:none;
+    font:900 ${floor(lay(40, 54), lay(16, 17))}/1 var(--sans); font-stretch:75%; letter-spacing:.02em; text-transform:uppercase;
+    box-shadow:0 18px 40px rgba(var(--ink-rgb),.28); transition:color .16s, top .16s; top:0; }
   ${S} .nm-reg::after { content:""; position:absolute; left:0; right:0; bottom:0; height:8px; background:var(--grad); }
-  ${S} .nm-reg::before { content:""; position:absolute; inset:0; background:var(--grad); opacity:0; transition:opacity .2s; }
-  ${S} .nm-reg:hover, ${S} .nm-reg:focus-visible { color:var(--ink); top:-4px; } /* lift via top: a CSS transform transition fights the GSAP entrance (left the button 26px low) */
-  ${S} .nm-reg:hover::before, ${S} .nm-reg:focus-visible::before { opacity:1; }
+  ${S} .nm-reg::before { content:""; position:absolute; inset:0; background:var(--grad); opacity:0; transition:opacity .16s; }
+  @media (hover:hover) { /* lift via top: a CSS transform transition fights the GSAP entrance (left the button 26px low) */
+    ${S} .nm-reg:hover { color:var(--ink); top:-4px; } ${S} .nm-reg:hover::before { opacity:1; }
+  }
+  ${S} .nm-reg:focus-visible { color:var(--ink); top:-4px; } ${S} .nm-reg:focus-visible::before { opacity:1; }
+  ${S} .nm-reg:active { color:var(--ink); top:2px; transition-duration:.06s; } ${S} .nm-reg:active::before { opacity:1; transition-duration:.06s; }
   ${S} .nm-reg span, ${S} .nm-reg svg { position:relative; }
-  ${S} .nm-title { text-align:${align}; }
-  ${S} .nm-title .eyebrow { font-size:${NM.eyeFs}px; letter-spacing:${lay(".34em", ".26em")}; justify-content:${flexAlign}; }
-  ${S} .nm-partner { display:block; height:${NM.partnerH}px; width:auto; margin-top:${lay(4, 8)}px; }
-  ${S} .nm-note { margin-top:8px; white-space:nowrap; font:600 ${NM.noteFs}px/1.4 var(--mono); letter-spacing:.2em; text-transform:uppercase; color:rgba(var(--ink-rgb),.72); }
-${PORTRAIT ? "" : `
-  ${S} .nm-side { display:flex; flex-direction:column; justify-content:space-between; }
+  ${S} .nm-reg svg { flex:none; width:.85em; height:.85em; }
+  ${S} .nm-title .eyebrow { font-size:${floor(lay(20, 30), lay(10, 12))}; letter-spacing:${lay(".34em", ".2em")}; justify-content:${flexAlign}; }
+  ${S} .nm-tag { margin:${lay(20, 14)}px 0 0; font:600 ${floor(48, 15.5)}/1.16 var(--sans); color:var(--ink); text-wrap:balance; }
+  ${S} .nm-partner { display:block; width:auto; }
+  ${S} .nm-note { white-space:nowrap; font:600 ${floor(lay(16, 26), lay(11, 12))}/1.4 var(--mono); letter-spacing:${lay(".2em", ".16em")}; text-transform:uppercase; color:rgba(var(--ink-rgb),.78); }
+${PORTRAIT ? `
+  ${S} .nm-col { position:absolute; left:${COL.x}px; top:calc(${COL.top}px - ${COL.lift}); width:${COL.w}px; height:calc(${SH}px + ${COL.lift}); display:flex; flex-direction:column;
+    align-items:center; justify-content:space-evenly; text-align:center; }
+  ${S} .nm-col > div { display:grid; justify-items:center; }
+  ${S} .nm-head { width:100%; gap:12px; }
+  ${S} .nm-head .nm-rule { width:100%; margin-top:16px; }
+  ${S} .nm-word { gap:${ROOMY ? 20 : 8}px; }
+  ${S} .nm-cta { position:relative; z-index:6; gap:${ROOMY ? 18 : 12}px; }
+  ${S} .nm-partner { height:${floor(68, 21)}; margin-top:${ROOMY ? 14 : 4}px; }
+  ${S} .nm-foot { gap:${floor(28, 8)}; }` : `
+  ${S} .nm-mark { position:absolute; left:${NM.logoX}px; top:${NM.logoY}px; }
+  ${S} .nm-top { position:absolute; left:${NM.metaX}px; top:${NM.metaY}px; }
+  ${S} .nm-rule { position:absolute; left:${NM.m}px; top:${NM.ruleY}px; width:${NM.ruleW}px; }
+  ${S} .nm-block { position:absolute; left:${NM.m}px; top:${NM.blockY}px; }
+  ${S} .nm-side { position:absolute; left:${SIDE.x}px; top:${SIDE.top}px; width:${SIDE.w}px; min-height:${SIDE.h}px; z-index:6;
+    display:flex; flex-direction:column; justify-content:space-between; gap:16px; }
   ${S} .nm-ey { position:relative; display:inline-block; }
-  ${S} .nm-side .nm-run { left:50%; top:auto; bottom:100%; margin:0 0 16px -${NM.runS / 2}px; }
-  ${S} .nm-tag { margin:20px 0 0; font:600 48px/1.16 var(--sans); color:var(--ink); }
-  ${S} .nm-side .nm-cta { position:static; width:auto; display:grid; justify-items:start; gap:24px; text-align:left; }
-  ${S} .nm-side .nm-note { margin-top:0; }
-  ${S} .nm-bot { display:flex; align-items:flex-end; justify-content:space-between; gap:24px; padding-top:24px; border-top:3px solid var(--ink); }
-  ${S} .nm-side .nm-meta { position:static; white-space:normal; font-size:20px; line-height:1.6; }
-  ${S} .nm-side .nm-partner { margin:0; height:48px; }`}
+  ${S} .nm-side .nm-run { position:absolute; left:50%; bottom:100%; margin:0 0 16px -${RUN_S / 2}px; }
+  ${S} .nm-side .nm-cta { display:grid; justify-items:start; gap:24px; }
+  ${S} .nm-bot { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:12px 24px; padding-top:24px; border-top:3px solid var(--ink); }
+  ${S} .nm-side .nm-partner { height:48px; }`}
 </style>
-<img class="nm-mark" src="${esc(A.logo.black)}" alt="${esc(B.name)}" width="${logoW}" height="${NM.logoH}" style="position:absolute;left:${NM.logoX}px;top:${NM.logoY}px;width:${logoW}px;height:${NM.logoH}px">
-<div class="nm-meta nm-top" style="left:${NM.metaX}px;top:${NM.metaY}px${metaPos}">${esc(O.label)} ${esc(B.org)}</div>
-<i class="nm-rule" style="position:absolute;left:${NM.m}px;width:${NM.ruleW}px;top:${NM.ruleY}px;height:3px;background:var(--ink);transform-origin:${lay("0", "50%")} 50%"></i>
-
-${PORTRAIT ? `<img class="nm-run" src="${esc(A.runnerStatic.cyber)}" alt="" width="256" height="256">` : ""}
-
-<div class="nm-block" style="position:absolute;${blockPos};top:${NM.blockY}px;z-index:5">
-  ${tech}
-  <div class="nm-row" style="margin-top:${lay(36, 28)}px">
-    <div class="nm-year">${word(L[2])}</div>
-    <span class="nm-pw"><i class="iris nm-iris" style="left:0;top:50%"></i></span>
-  </div>
-</div>
-
-${PORTRAIT ? `<div class="nm-cta">
-  ${heroCta(R, WL, B)}
-  <img class="nm-partner nm-c" src="${esc(A.irunph)}" alt="iRunPH" width="439" height="160">
-</div>
-
-<div class="nm-title" style="position:absolute;left:${NM.titleX}px;top:${NM.titleY}px;width:${NM.titleW}px;z-index:4">
-  <div class="eyebrow">${esc(O.line)}</div>
-  <p style="margin:${lay(24, 20)}px 0 0;font:600 ${NM.tagFs}px/1.2 var(--sans);color:var(--ink)">${esc(B.tagline)}</p>
-</div>
-<div class="nm-meta nm-bot" style="left:${NM.titleX}px;top:${NM.botY}px;white-space:normal;width:${NM.titleW}px;text-align:${align};font-size:${NM.botFs}px;line-height:1.6">${esc(C.location.city)}, ${esc(C.location.country)}<br>${esc(C.location.venue)} &nbsp;·&nbsp; ${esc(O.date)}</div>` : `<div class="nm-side" style="position:absolute;left:${SIDE.x}px;top:${SIDE.top}px;width:${SIDE.w}px;height:${SIDE.bottom - SIDE.top}px;z-index:6">
-  <div class="nm-title">
-    <div class="nm-ey"><img class="nm-run" src="${esc(A.runnerStatic.cyber)}" alt="" width="256" height="256"><div class="eyebrow">${esc(O.line)}</div></div>
-    <p class="nm-tag">${esc(B.tagline)}</p>
-  </div>
-  <div class="nm-cta">
-    ${heroCta(R, WL, B)}
-  </div>
-  <div class="nm-bot">
-    <div class="nm-meta nm-loc">${esc(C.location.city)}, ${esc(C.location.country)}<br>${esc(C.location.venue)} &nbsp;·&nbsp; ${esc(O.date)}</div>
-    <img class="nm-partner nm-c" src="${esc(A.irunph)}" alt="iRunPH" width="439" height="160">
-  </div>
+${PORTRAIT ? `<div class="nm-col">
+  <div class="nm-head">${logo}${org}<i class="nm-rule"></i></div>
+  <div class="nm-word">${runner}${block}</div>
+  ${cta}${partner}</div>
+  <div class="nm-foot"><div class="nm-title">${title}<p class="nm-tag">${esc(B.tagline)}</p></div><div class="nm-bot">${place}</div></div>
+</div>` : `${logo}${org}<i class="nm-rule"></i>${block}
+<div class="nm-side">
+  <div class="nm-title"><div class="nm-ey">${runner}${title}</div><p class="nm-tag">${esc(B.tagline)}</p></div>
+  ${cta}</div>
+  <div class="nm-bot">${place}${partner}</div>
 </div>`}`;
 }
 
@@ -199,7 +202,8 @@ function nameAnim(root, tl) {
   tl.from(q(root, ".nm-title"), { opacity: 0, x: lay(40, 0), y: lay(0, 20), duration: 0.6, ease: "power3.out" }, 0.7);
   tl.from(q(root, ".nm-bot"), { opacity: 0, y: 16, duration: 0.5, ease: "power3.out" }, 0.85);
   tl.fromTo(q(root, ".nm-block"), { scale: 1 }, { scale: 1.035, duration: 1.0, ease: "sine.inOut", immediateRender: false }, 1.55);
-  tl.fromTo(run, { x: 0 }, { x: lay(0, 40), duration: 1.4, ease: "sine.inOut", immediateRender: false }, 1.55);
+  // ... and runs on, out of the frame, when the page is left
+  tl.fromTo(run, { x: 0 }, { x: 1100, duration: 0.8, ease: "power2.in", immediateRender: false }, 2.3);
   // post rest: the ink flood grows from a point at the end of 2027
   tl.fromTo(iris, { scale: 0 }, { scale: 1, duration: 0.85, ease: "power3.in", immediateRender: false }, 2.5);
   // the waitlist block sits above the type's stacking context, so it leaves with the flood (and stops taking clicks)
@@ -251,7 +255,7 @@ function burstAnim(root, tl) {
 export function scenes(C) {
   const base = { stars: false, turn: null, rest: null, restAt: null, shoe: false };
   return [
-    { ...base, slug: "access-granted", name: "Ready, set", act: "00 · Check-in", field: "ink", dur: 1.2, html: accessHtml(), anim: accessAnim },
+    { ...base, slug: "access-granted", name: "Ready, set", act: "00 · Check-in", field: "ink", dur: 1.0, html: accessHtml(C), anim: accessAnim },
     { ...base, slug: "collapse-to-the-dot", name: "Collapse to the dot", act: "00 · Check-in", field: "ink", dur: 1.8, stars: true, html: collapseHtml(), anim: collapseAnim },
     {
       ...base, slug: "name", name: C.brand.title, act: "01 · TechRun", field: "lime", dur: 3.4,
