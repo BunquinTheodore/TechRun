@@ -2,13 +2,16 @@
 
 const MAX_NAME_CHARS = 120;
 
-/** Cleans an uploaded file name: no path parts, no control or quote characters, bounded length. null when empty. */
+/**
+ * Cleans an uploaded file name: no path parts, no control, invisible or quote characters, no broken characters,
+ * bounded length. null when empty.
+ */
 export function sanitizeFileName(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const base = value.split(/[\\/]/).pop() ?? "";
   const cleaned = base
     .normalize("NFC")
-    .replace(/[\u0000-\u001f\u007f"<>|:*?;]/g, "")
+    .replace(/[\p{Cc}\p{Cf}\p{Cs}"<>|:*?;]/gu, "")
     .replace(/\s+/g, " ")
     .trim()
     .replace(/^\.+/, "");
@@ -16,7 +19,8 @@ export function sanitizeFileName(value: unknown): string | null {
   if (cleaned.length <= MAX_NAME_CHARS) return cleaned;
   const dot = cleaned.lastIndexOf(".");
   const ext = dot > 0 && cleaned.length - dot <= 6 ? cleaned.slice(dot) : "";
-  return cleaned.slice(0, MAX_NAME_CHARS - ext.length) + ext;
+  // The cut may fall inside an emoji, so drop a half character left at the end.
+  return cleaned.slice(0, MAX_NAME_CHARS - ext.length).replace(/\p{Cs}$/u, "") + ext;
 }
 
 /**

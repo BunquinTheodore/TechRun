@@ -6,6 +6,9 @@ import { getStorage, connectStorageEmulator } from "https://www.gstatic.com/fire
 import { getFunctions, connectFunctionsEmulator } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check.js";
 
+// These pages never run inside another site. The hosting headers say the same; this also holds on hosts without them.
+if (window.top !== window.self) throw new Error("This page does not run inside a frame.");
+
 /** Base URL of the Firebase JS SDK modules; import other SDK functions from `${SDK}/firebase-*.js`. */
 export const SDK = "https://www.gstatic.com/firebasejs/10.12.2";
 
@@ -22,8 +25,8 @@ const FIREBASE_CONFIG = {
 };
 
 // PASTE THE reCAPTCHA ENTERPRISE SITE KEY HERE: Firebase console > App Check > Apps > Web app > reCAPTCHA Enterprise.
-// When functions/src/config.ts ENFORCE_APP_CHECK is true, the buyer callables (createOrders, getOrder, submitReceipt,
-// getDownloads) reject calls without an App Check token. Set this key and that flag together before launch.
+// When functions/src/config.ts ENFORCE_APP_CHECK is true, the buyer callables (searchPhotos, createOrders, getOrder,
+// submitReceipt, getDownloads) reject calls without an App Check token. Set this key and that flag together before launch.
 const APP_CHECK_SITE_KEY = "PASTE_RECAPTCHA_ENTERPRISE_SITE_KEY";
 
 /** Must match functions/src/config.ts REGION. */

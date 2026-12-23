@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { orderApprovedMail, orderRejectedMail, ordersCreatedMail, receiptSubmittedMail } from "../src/orders/emails";
+import type { Firestore, Timestamp, WriteBatch } from "firebase-admin/firestore";
+import { orderApprovedMail, orderRejectedMail, ordersCreatedMail, queueMail, receiptSubmittedMail } from "../src/orders/emails";
 
 describe("order emails (Trigger Email format)", () => {
   it("lists every order with its link and escapes html", () => {
@@ -31,5 +32,16 @@ describe("order emails (Trigger Email format)", () => {
   it("emails approve and reject outcomes with the order link", () => {
     expect(orderApprovedMail("b@example.com", { code: "TR-22222", link: "L" }).message.text).toContain("L");
     expect(orderRejectedMail("b@example.com", { code: "TR-22222", reason: "Amount short", link: "L" }).message.text).toContain("Amount short");
+  });
+
+  it("queues an email with the time it may be deleted", () => {
+    const saved: { expireAt: Timestamp; to: string }[] = [];
+    const firestore = { collection: () => ({ doc: () => ({}) }) } as unknown as Firestore;
+    const writer = { set: (_ref: unknown, data: { expireAt: Timestamp; to: string }) => saved.push(data) } as unknown as WriteBatch;
+    queueMail(firestore, writer, orderApprovedMail("b@example.com", { code: "TR-22222", link: "L" }));
+    const days = (saved[0].expireAt.toMillis() - Date.now()) / (24 * 60 * 60 * 1000);
+    expect(saved[0].to).toBe("b@example.com");
+    expect(days).toBeGreaterThan(13);
+    expect(days).toBeLessThan(15);
   });
 });

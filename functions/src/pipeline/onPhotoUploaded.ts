@@ -1,6 +1,7 @@
 // Storage trigger: originals/{eventId}/{uid}/{photoId}.{ext} finalized.
-// Steps: derive images (derive.ts), OCR (ocr.ts, Cloud Vision only), bib filter (bibs.ts), decision (decide.ts),
-// then write photos/{photoId} and photos/{photoId}/private/paths.
+// Steps: check the content and remove hidden data (lib/cleanUpload.ts), derive images (derive.ts), OCR (ocr.ts, Cloud
+// Vision only), bib filter (bibs.ts), decision (decide.ts), then write photos/{photoId} and
+// photos/{photoId}/private/paths.
 // Idempotent per object generation. Any failure is logged and the photo lands in review, never lost.
 // Identity is decided by the path, which storage.rules ties to request.auth.uid: the uploader must still be an
 // active photographer (Auth claims and photographers/{uid}), and the first original recorded for a photo id keeps it.
@@ -9,6 +10,7 @@ import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { logger } from "firebase-functions";
 import { onObjectFinalized, type StorageObjectData } from "firebase-functions/v2/storage";
 import { REGION, REGISTERED_BIBS_CACHE_MS } from "../config";
+import { cleanImage, saveOverUpload, type CleanImage } from "../lib/cleanUpload";
 import { sanitizeFileName } from "../lib/fileName";
 import { auth, bucket, db } from "../firebase";
 import {
@@ -184,15 +186,26 @@ export async function processOriginal(obj: StorageObjectData): Promise<void> {
   const credit = uploader.ok ? uploader.credit : "";
 
   const uploadedAt = obj.timeCreated ? new Date(obj.timeCreated) : new Date();
+  const originalName = sanitizeFileName(obj.metadata?.[ORIGINAL_NAME_METADATA_KEY]);
   const errors: string[] = [];
   let derived: DerivedImages | null = null;
+  let clean: CleanImage | null = null;
+  let cleanGeneration = generation;
   let scan: ScanOutcome | null = null;
   let registered = new Set<string>();
 
   try {
-    const [original] = await bucket(obj.bucket).file(obj.name).download();
-    derived = await deriveImages(original);
-    await saveDerived(obj.bucket, eventId, photoId, derived);
+    const file = bucket(obj.bucket).file(obj.name);
+    const [original] = await file.download();
+    clean = await cleanImage(original);
+    if (!clean) throw new Error("not a JPEG, PNG or WebP image that opens");
+    const images = await deriveImages(clean.bytes);
+    await saveDerived(obj.bucket, eventId, photoId, images);
+    // What buyers download: the full picture without location, serial numbers or anything else hidden in the file.
+    if (!clean.bytes.equals(original) || clean.contentType !== obj.contentType) {
+      cleanGeneration = await saveOverUpload(file, generation, clean, originalName ? { [ORIGINAL_NAME_METADATA_KEY]: originalName } : {});
+    }
+    derived = images;
   } catch (err) {
     errors.push(`derive: ${errorMessage(err)}`);
     logger.error("onPhotoUploaded: could not derive images", { photoId, error: errorMessage(err) });
@@ -233,13 +246,14 @@ export async function processOriginal(obj: StorageObjectData): Promise<void> {
   const state: PipelineState = derived ? "done" : "failed";
   const privateDoc: PrivateDoc = {
     originalPath: obj.name,
-    originalName: sanitizeFileName(obj.metadata?.[ORIGINAL_NAME_METADATA_KEY]),
+    originalName,
     scanPath: scanPath(eventId, photoId),
-    contentType: obj.contentType ?? "application/octet-stream",
-    sizeBytes: Number(obj.size ?? 0),
+    contentType: clean?.contentType ?? "application/octet-stream",
+    sizeBytes: clean?.bytes.length ?? Number(obj.size ?? 0),
     ocrTokens: scan?.ocrTokens ?? [],
     uploaderUid,
     sourceGeneration: generation,
+    cleanGeneration,
     pipelineState: state,
     pipelineStartedAtMs: startedMs,
     pipelineError: errors.length > 0 ? errors.join("; ") : null,
@@ -272,7 +286,8 @@ export async function processOriginal(obj: StorageObjectData): Promise<void> {
 }
 
 export const onPhotoUploaded = onObjectFinalized(
-  { region: REGION, memory: "2GiB", timeoutSeconds: 300 },
+  // A 144 megapixel photo takes about 400 MB to process, so one instance works on a few at a time.
+  { region: REGION, memory: "2GiB", timeoutSeconds: 300, concurrency: 4 },
   async (event) => {
     try {
       await processOriginal(event.data);

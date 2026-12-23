@@ -13,14 +13,14 @@ import {
   COLLECTIONS,
   PHOTOGRAPHER_GCASH_DOC,
   PHOTOGRAPHER_PRIVATE_SUBCOLLECTION,
-  type OrderDoc,
+  type OrderBuyer,
   type PhotographerDoc,
   type ReviewOrderRequest,
   type ReviewOrderResponse,
   type SaveGcashProfileRequest,
   type SaveGcashProfileResponse,
 } from "../types";
-import { IMAGE_CONTENT_TYPE, objectInfo } from "./access";
+import { acceptImageUpload, buyerOf, orderBuyerRef, readOrder } from "./access";
 import { orderApprovedMail, orderRejectedMail, queueMail } from "./emails";
 import { isQrPathFor, normalizePhMobile, orderPageUrl } from "./logic";
 
@@ -43,18 +43,21 @@ export const reviewOrder = onCall<ReviewOrderRequest, Promise<ReviewOrderRespons
   const firestore = db();
   const ref = firestore.collection(COLLECTIONS.orders).doc(orderId);
   const status = await firestore.runTransaction(async (tx) => {
-    const order = (await tx.get(ref)).data() as OrderDoc | undefined;
-    if (!order) throw new HttpsError("not-found", "Order not found.");
+    const [order, stored] = await readOrder(ref, tx);
+    const buyer = buyerOf(order, stored);
+    if (!order || !buyer) throw new HttpsError("not-found", "Order not found.");
     if (order.photographerUid !== caller.uid) throw new HttpsError("permission-denied", "Only the photographer of this order can review it.");
     if (order.status !== "submitted") throw new HttpsError("failed-precondition", "Only orders with a submitted receipt can be reviewed.");
 
     // A fresh token lets the email carry a working link (only hashes are stored); earlier links keep working.
     const token = newAccessToken();
     const link = `${siteOrigin()}/${orderPageUrl(orderId, token)}`;
-    const common = { reviewedAt: FieldValue.serverTimestamp(), accessTokenHashes: withNewHash(order.accessTokenHashes ?? [], hashToken(token)) };
+    tx.set(orderBuyerRef(ref), { email: buyer.email, accessTokenHashes: withNewHash(buyer.accessTokenHashes, hashToken(token)) } satisfies OrderBuyer);
+    // The two deletes clear what orders made before private/buyer existed still hold.
+    const common = { reviewedAt: FieldValue.serverTimestamp(), buyerEmail: FieldValue.delete(), accessTokenHashes: FieldValue.delete() };
     if (action === "approve") {
       tx.update(ref, { ...common, status: "approved", approvedAt: FieldValue.serverTimestamp(), rejectReason: null, expireAt: null });
-      queueMail(firestore, tx, orderApprovedMail(order.buyerEmail, { code: order.code, link }));
+      queueMail(firestore, tx, orderApprovedMail(buyer.email, { code: order.code, link }));
       return "approved" as const;
     }
     tx.update(ref, {
@@ -63,7 +66,7 @@ export const reviewOrder = onCall<ReviewOrderRequest, Promise<ReviewOrderRespons
       rejectReason: reason,
       expireAt: Timestamp.fromMillis(Date.now() + ORDER_REJECTED_TTL_MS),
     });
-    queueMail(firestore, tx, orderRejectedMail(order.buyerEmail, { code: order.code, reason: reason ?? "", link }));
+    queueMail(firestore, tx, orderRejectedMail(buyer.email, { code: order.code, reason: reason ?? "", link }));
     return "rejected" as const;
   });
   logger.info("order reviewed", { orderId, status, by: caller.uid });
@@ -76,7 +79,7 @@ const MIN_GCASH_NAME = 2;
 const MAX_GCASH_NAME = 80;
 
 export const saveGcashProfile = onCall<SaveGcashProfileRequest, Promise<SaveGcashProfileResponse>>(
-  { region: REGION },
+  { region: REGION, memory: "512MiB", concurrency: 10 },
   async (request) => {
     const caller = callerOf(request);
     if (!caller.isPhotographer) throw new HttpsError("permission-denied", "Only invited photographers can set a GCash profile.");
@@ -89,10 +92,10 @@ export const saveGcashProfile = onCall<SaveGcashProfileRequest, Promise<SaveGcas
     let qrPath: string | null = null;
     if (data.qrPath !== null && data.qrPath !== undefined && data.qrPath !== "") {
       if (!isQrPathFor(caller.uid, data.qrPath)) invalid("qrPath must be a .png, .jpg or .webp image under qr/{your uid}/");
-      const info = await objectInfo(data.qrPath);
-      if (!info) invalid("Upload the QR image first.");
-      if (info.size <= 0 || info.size > MAX_QR_BYTES) invalid("The QR image must be 5 MB or smaller.");
-      if (!IMAGE_CONTENT_TYPE.test(info.contentType)) invalid("The QR image must be a PNG, JPG or WEBP image.");
+      const problem = await acceptImageUpload(data.qrPath, MAX_QR_BYTES);
+      if (problem === "missing") invalid("Upload the QR image first.");
+      if (problem === "size") invalid("The QR image must be 5 MB or smaller.");
+      if (problem === "type") invalid("The QR image must be a PNG, JPG or WEBP image.");
       qrPath = data.qrPath;
     }
 

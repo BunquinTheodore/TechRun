@@ -1,4 +1,4 @@
-// Cart, checkout and saved order links for the race photo pages, plus small DOM helpers shared with
+// Photo search call, cart, checkout and saved order links for the race photo pages, plus small DOM helpers shared with
 // search.js and order.js. Price is fixed: PHP 150 per photo, paid by GCash straight to each photographer.
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
 import { functions } from "./firebase.js";
@@ -15,7 +15,8 @@ const MAX_BUYER_NAME = 80;
 const MAX_SAVED_ORDERS = 30;
 const CART_KEY = "techrun.photos.cart.v2";
 const ORDERS_KEY = "techrun.photos.myorders.v1";
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+/** Same rule as EMAIL_PATTERN in functions/src/lib/validate.ts. */
+const EMAIL_PATTERN = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
 const ORDER_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,256}$/;
 
@@ -232,6 +233,21 @@ export const STATUS_LABELS = {
   approved: "Approved",
   rejected: "Rejected",
 };
+
+/* ---------- search ---------- */
+
+/**
+ * One page of the photos of a bib, newest first: { docs }. `after` is the id of the last photo already shown. Only the
+ * server can list photos, so the page never sees the bibs of other runners.
+ */
+export async function findPhotos({ bib, eventId, after }) {
+  try {
+    const { data } = await httpsCallable(functions, "searchPhotos")({ bib, eventId, after });
+    return { docs: data.photos };
+  } catch (error) {
+    throw Object.assign(new Error(error.message), { code: String(error.code || "").replace(/^functions\//, "") });
+  }
+}
 
 /* ---------- checkout ---------- */
 

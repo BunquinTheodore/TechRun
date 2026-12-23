@@ -32,6 +32,10 @@ export const PHOTO_PRIVATE_SUBCOLLECTION = "private";
 /** Document id inside photos/{photoId}/private/. */
 export const PHOTO_PRIVATE_DOC = "paths";
 
+/** orders/{orderId}/private/buyer: what the photographer who reads the order does not need (server only). */
+export const ORDER_PRIVATE_SUBCOLLECTION = "private";
+export const ORDER_BUYER_DOC = "buyer";
+
 /**
  * Custom metadata key the upload page may set to the camera file name. Used only as the download file name.
  * The uploader uid is NOT metadata: it is the {uid} segment of the upload path, enforced by storage.rules.
@@ -75,7 +79,7 @@ export interface BibDoc {
   importedAt: Timestamp;
 }
 
-/* ---------- photos/{photoId} (public read) ---------- */
+/* ---------- photos/{photoId} (read by its photographer and admins; buyers use searchPhotos) ---------- */
 
 /** Fixed public error code. Detailed messages stay in the private doc and the logs. */
 export type PhotoErrorCode = "processing_failed";
@@ -163,7 +167,6 @@ export interface OrderDoc {
   /** Short human code the buyer types in the GCash message, for example TR-7K3Q9. */
   code: string;
   buyerName: string;
-  buyerEmail: string;
   photographerUid: string;
   photographerName: string;
   photoIds: string[];
@@ -175,18 +178,13 @@ export interface OrderDoc {
   pricePerPhoto: Pesos;
   currency: "PHP";
   status: OrderStatus;
-  /**
-   * SHA-256 hex of each buyer access token. The plain tokens go only to the buyer (createOrders response and
-   * emails). reviewOrder adds one so the approve or reject email can carry a working link; old links keep working.
-   */
-  accessTokenHashes: string[];
   /** receipts/{orderId}/receipt-{1..5}, set by submitReceipt. */
   receiptPath: string | null;
   /** 13 digit GCash reference number, set by submitReceipt. */
   gcashRef: string | null;
   /** True when another order already used the same GCash reference number. */
   duplicateRef: boolean;
-  /** The other orders that used this reference number. */
+  /** The other orders of this photographer that used this reference number. */
   duplicateOrderIds: string[];
   rejectReason: string | null;
   createdAt: Timestamp;
@@ -195,6 +193,17 @@ export interface OrderDoc {
   approvedAt: Timestamp | null;
   /** Firestore TTL field: set while unpaid or rejected, null once submitted or approved. */
   expireAt: Timestamp | null;
+}
+
+/* ---------- orders/{orderId}/private/buyer (server only) ---------- */
+
+export interface OrderBuyer {
+  email: string;
+  /**
+   * SHA-256 hex of each buyer access token. The plain tokens go only to the buyer (createOrders response and
+   * emails). reviewOrder adds one so the approve or reject email can carry a working link; old links keep working.
+   */
+  accessTokenHashes: string[];
 }
 
 /* ---------- gcashRefs/{ref} (server only) ---------- */
@@ -213,6 +222,27 @@ export interface MailDoc {
 }
 
 /* ---------- callable contracts: buyer (no sign in) ---------- */
+
+export interface SearchPhotosRequest {
+  bib: string;
+  /** Only needed when there is more than one event. */
+  eventId?: string | null;
+  /** Id of the last photo of the previous page. */
+  after?: string | null;
+}
+/** Never holds the bibs, so a group shot does not tell who else is in it. */
+export type FoundPhoto = Pick<
+  PhotoDoc,
+  "photographerUid" | "photographerCredit" | "thumbPath" | "previewPath" | "width" | "height"
+> & {
+  id: string;
+  /** ISO time. */
+  takenAt: string;
+};
+export interface SearchPhotosResponse {
+  /** Up to SEARCH_PAGE_SIZE, newest first. A full page means there may be more. */
+  photos: FoundPhoto[];
+}
 
 export interface CreateOrdersRequest {
   buyerName: string;

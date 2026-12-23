@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseExifDate, readCaptureTime } from "../src/pipeline/exif";
+import { buildExif as buildKeptExif, parseExifDate, readCaptureTime, readKeptTags } from "../src/pipeline/exif";
 
 interface AsciiTag {
   tag: number;
@@ -126,5 +126,31 @@ describe("readCaptureTime", () => {
   it("survives a truncated block", () => {
     const exif = buildExif({ exif: [{ tag: 0x9003, value: "2027:03:14 06:30:05" }] });
     expect(readCaptureTime(exif.subarray(0, exif.length - 10))).toBeNull();
+  });
+});
+
+describe("the capture time of a cleaned photo", () => {
+  const ORIGINAL = { tag: 0x9003, value: "2027:03:14 06:30:05" };
+  const DIGITIZED = { tag: 0x9004, value: "2027:03:14 06:30:06" };
+  const OFFSET = { tag: 0x9011, value: "+09:00" };
+  const MODIFIED = { tag: 0x0132, value: "2027:03:14 09:00:00" };
+
+  it("is the same moment the camera file showed, whichever tag held it", () => {
+    for (const block of [
+      buildExif({ exif: [ORIGINAL, OFFSET] }),
+      buildExif({ le: false, exif: [ORIGINAL] }),
+      buildExif({ exif: [DIGITIZED, OFFSET] }),
+      buildExif({ exif: [{ tag: 0x9003, value: "0000:00:00 00:00:00" }, DIGITIZED] }),
+      buildExif({ ifd0: [MODIFIED], exif: [OFFSET] }),
+      buildExif({ header: false, ifd0: [MODIFIED] }),
+    ]) {
+      const before = readCaptureTime(block);
+      expect(before).not.toBeNull();
+      expect(readCaptureTime(buildKeptExif(readKeptTags(block)))).toEqual(before);
+    }
+  });
+
+  it("is left out when the camera wrote none", () => {
+    expect(readKeptTags(buildExif({ exif: [OFFSET] }))).toMatchObject({ takenAt: null, takenAtOffset: null });
   });
 });

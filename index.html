@@ -2,6 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <!-- What this page may load and talk to, on any host. tests/page-policy.test.mjs checks it against the page and
+       firebase.json; after a change to the inline script below, that test prints the new sha256 value. -->
+  <meta http-equiv="Content-Security-Policy" content="
+    default-src 'self';
+    script-src 'self' https://cdn.jsdelivr.net/npm/gsap@3.12.5/ https://cdn.jsdelivr.net/npm/lenis@1.1.13/
+      https://cdn.jsdelivr.net/npm/three@0.160.0/ 'sha256-qZzaE6NMbFy+SALQxxpa0KB7MpqQHmW0YRNgPj/q+V8=';
+    style-src 'self' 'unsafe-inline';
+    img-src 'self' data: blob:;
+    connect-src 'self' https://api.freewaitlists.com;
+    object-src 'none'; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>TechRun</title>
   <meta name="description" content="TechRun 2027 by GN Club: a tech-powered fun run. 3K, 5K and 10K. Next step, into the future." />
