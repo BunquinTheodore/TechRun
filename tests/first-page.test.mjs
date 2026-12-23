@@ -33,6 +33,6 @@ test("the plain first page links where the film links", () => {
 test("the loading screen runs before the libraries it waits for", () => {
   const at = (needle) => { const i = html.indexOf(needle); assert.ok(i > 0, needle); return i; };
   assert.ok(at('type="importmap"') < at('src="js/loader.js"'), "an import map has to come before the first module");
-  assert.ok(at('src="js/loader.js"') < at("/gsap@"));
-  assert.ok(at('src="js/loader.js"') < at("/lenis@"));
+  assert.ok(at('src="js/loader.js"') < at("dist/gsap.min.js"));
+  assert.ok(at('src="js/loader.js"') < at("dist/lenis.min.js"));
 });
