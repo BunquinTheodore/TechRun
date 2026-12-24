@@ -1,0 +1,10 @@
+# Vercel serves the repository root. Keep what is not part of the website off it (mirrors firebase.json).
+functions
+tests
+_ref
+firebase.json
+.firebaserc
+firestore.rules
+firestore.indexes.json
+storage.rules
+*.md
