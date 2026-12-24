@@ -9,6 +9,11 @@ export const ID_TYPES = {
   prc: "PRC ID", postal: "Postal ID", other: "Other government ID",
 };
 
+/** True when a token refresh failed because the session was ended, not because the connection dropped. */
+export function sessionEnded(err) {
+  return ["auth/user-token-expired", "auth/invalid-user-token"].includes(err?.code);
+}
+
 /** Problem with one image file, or null. */
 export function fileProblem(file) {
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return `${file.name} is not a JPG, PNG or WEBP image.`;

@@ -26,7 +26,7 @@ const FIREBASE_CONFIG = {
 
 // PASTE THE reCAPTCHA ENTERPRISE SITE KEY HERE: Firebase console > App Check > Apps > Web app > reCAPTCHA Enterprise.
 // When functions/src/config.ts ENFORCE_APP_CHECK is true, the buyer callables (searchPhotos, createOrders, getOrder,
-// submitReceipt, getDownloads) reject calls without an App Check token. Set this key and that flag together before launch.
+// submitReceipt, getDownloads) and submitApplication reject calls without an App Check token. Set this key and that flag together before launch.
 const APP_CHECK_SITE_KEY = "PASTE_RECAPTCHA_ENTERPRISE_SITE_KEY";
 
 /** Must match functions/src/config.ts REGION. */

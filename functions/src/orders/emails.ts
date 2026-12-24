@@ -104,7 +104,7 @@ export function applicationReceivedMail(to: string, input: { fullName: string; l
 export function applicationDecisionMail(to: string, input: { action: ApplicationAction; note: string | null; link: string }): MailDoc {
   if (input.action === "approve") {
     return compose(to, `You are a ${EVENT_DISPLAY_NAME} photographer`, [
-      { text: "Your application is approved. Sign in with this email address to upload your photos and see your orders.", link: { href: input.link, label: "Open my photographer page" } },
+      { text: "Your application is approved. Sign in with this email address to upload your photos and see your orders. If you were already signed in, you may need to sign in again.", link: { href: input.link, label: "Open my photographer page" } },
     ]);
   }
   if (input.action === "request_changes") {

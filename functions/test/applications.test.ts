@@ -58,3 +58,10 @@ describe("application state and paths", () => {
     expect(mail.message.html).toContain("ID is &lt;blurry&gt;");
   });
 });
+
+describe("approval email", () => {
+  it("says they may need to sign in again", () => {
+    const mail = applicationDecisionMail("a@b.co", { action: "approve", note: null, link: "https://x.co/photographers/" });
+    expect(mail.message.html).toContain("sign in again");
+  });
+});

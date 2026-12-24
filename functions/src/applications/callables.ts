@@ -8,6 +8,7 @@ import { setPhotographerPhotoStatus } from "../admin";
 import {
   APPLICATIONS_LIMIT_GLOBAL_HOUR,
   APPLICATIONS_LIMIT_PER_IP_HOUR,
+  ENFORCE_APP_CHECK,
   MAX_REJECT_REASON_CHARS,
   ORGANISER_EMAIL,
   REGION,
@@ -15,7 +16,8 @@ import {
   siteOrigin,
 } from "../config";
 import { auth, bucket, db } from "../firebase";
-import { callerOf, requireAdmin } from "../lib/authz";
+import { keepOnlyOwnerSignIn } from "../lib/accounts";
+import { callerOf, requireCurrentAdmin } from "../lib/authz";
 import { clientIp, consumeRateLimit, HOUR_MS } from "../lib/rateLimit";
 import { invalid, requireEmail, requireId, requireText } from "../lib/validate";
 import { objectInfo } from "../orders/access";
@@ -41,7 +43,7 @@ import { canSubmit, parseApplication, STATUS_AFTER } from "./logic";
 /* ---------- submitApplication ---------- */
 
 export const submitApplication = onCall<SubmitApplicationRequest, Promise<SubmitApplicationResponse>>(
-  { region: REGION },
+  { region: REGION, enforceAppCheck: ENFORCE_APP_CHECK },
   async (request) => {
     const { uid } = callerOf(request);
     if (request.auth?.token.email_verified !== true) throw new HttpsError("permission-denied", "Verify your email address first.");
@@ -106,7 +108,7 @@ async function deleteFolder(prefix: string): Promise<boolean> {
 export const reviewApplication = onCall<ReviewApplicationRequest, Promise<ReviewApplicationResponse>>(
   { region: REGION },
   async (request) => {
-    const admin = requireAdmin(request);
+    const admin = await requireCurrentAdmin(request, auth());
     const data = (request.data ?? {}) as Partial<ReviewApplicationRequest>;
     const uid = requireId(data.uid, "uid");
     const action = data.action;
@@ -126,6 +128,8 @@ export const reviewApplication = onCall<ReviewApplicationRequest, Promise<Review
       // Claim first: it grants nothing without the active photographers/{uid} doc written below, and a failure
       // here leaves the application in the queue so the admin can simply try again.
       const user = await auth().getUser(uid);
+      // Before the role is granted: only the owner of the address may be able to use this account.
+      await keepOnlyOwnerSignIn(auth(), user);
       await auth().setCustomUserClaims(uid, { ...(user.customClaims ?? {}), photographer: true });
     }
 

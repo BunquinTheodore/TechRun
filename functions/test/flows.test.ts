@@ -28,6 +28,7 @@ describe.skipIf(!running)("functions on the emulators", async () => {
   const { createOrders, getDownloads, getOrder, submitReceipt } = await import("../src/orders/buyer");
   const { reviewOrder, saveGcashProfile } = await import("../src/orders/photographer");
   const { searchPhotos } = await import("../src/photos/search");
+  const { reviewApplication, submitApplication } = await import("../src/applications/callables");
   const { processOriginal } = await import("../src/pipeline/onPhotoUploaded");
 
   /** Calls a function as its emulator would: `who` signed in, from an address of its own unless one is given. */
@@ -247,6 +248,32 @@ describe.skipIf(!running)("functions on the emulators", async () => {
       for (const [fn, data] of actions) await expect(call(fn, data, admin)).rejects.toEqual(refused("permission-denied"));
       for (const [fn, data] of actions) await expect(call(fn, data, signedIn("p", { photographer: true }))).rejects.toEqual(refused("permission-denied"));
       expect((await db().doc(`photographers/${lens}`).get()).get("active")).toBe(true);
+    });
+
+    it("shuts out an earlier password and session when an application is approved", async () => {
+      const email = `${randomUUID()}@example.com`;
+      const password = "a-strangers-password";
+      const { uid } = await auth().createUser({ email, password, emailVerified: true });
+      type Reply = { idToken: string; refreshToken: string; error?: { message: string } };
+      const post = async (path: string, body: object): Promise<Reply> =>
+        (await fetch(`http://${authHost}/${path}?key=fake`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json() as Promise<Reply>;
+      const signIn = () => post("identitytoolkit.googleapis.com/v1/accounts:signInWithPassword", { email, password, returnSecureToken: true });
+      const earlier = await signIn();
+      expect(earlier.refreshToken).toBeTruthy();
+
+      for (const path of [`verification/${uid}/id`, `verification/${uid}/selfie`, `portfolio/${uid}/1`]) {
+        await bucket().file(path).save(await picture().png().toBuffer(), { contentType: "image/png" });
+      }
+      await clearCount("applications:global", "all");
+      await call(submitApplication, { fullName: "Ana Reyes", displayName: "Studio 8", idType: "passport", links: ["instagram.com/ana"], sampleSlots: ["1"],
+        gcashName: "ANA R.", gcashNumber: "09171234567", consent: true }, signedIn(uid, { email }));
+      await new Promise((resolve) => setTimeout(resolve, 1100)); // token times count whole seconds
+      await call(reviewApplication, { uid, action: "approve" }, await addAdmin());
+
+      expect((await signIn()).error?.message).toBe("INVALID_PASSWORD");
+      await expect(auth().verifyIdToken(earlier.idToken, true)).rejects.toEqual(expect.objectContaining({ code: "auth/id-token-revoked" }));
+      expect((await auth().getUser(uid)).customClaims).toEqual({ photographer: true });
+      expect((await db().doc(`photographers/${uid}`).get()).get("active")).toBe(true);
     });
   });
 });

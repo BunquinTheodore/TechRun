@@ -2,7 +2,7 @@
 // Sign in, apply (files go straight to Storage, then submitApplication), then follow the review live. After
 // approval the page hands over to the dashboard on photos/upload.html, which has the race photo uploads.
 import { SDK, auth, db, functions, storage } from "../photos/firebase.js";
-import { ID_TYPES, validate } from "./form.js";
+import { ID_TYPES, sessionEnded, validate } from "./form.js";
 
 const [
   { onAuthStateChanged, signInWithPopup, signInWithRedirect, GoogleAuthProvider, sendSignInLinkToEmail, isSignInWithEmailLink, signInWithEmailLink, signOut },
@@ -131,7 +131,18 @@ function follow(user) {
 async function applyState(user, application, photographer) {
   if (photographer) {
     // Fetch a token with the new photographer claim, so the dashboard opens without signing in again.
-    if (photographer.active && view !== "approved") await user.getIdToken(true).catch(() => {});
+    if (photographer.active && view !== "approved") {
+      try {
+        await user.getIdToken(true);
+      } catch (err) {
+        // Approval ends earlier sessions (keepOnlyOwnerSignIn), so this one has to sign in again.
+        if (sessionEnded(err)) {
+          await signOut(auth);
+          note("Your application is approved. Sign in again to open your dashboard.", "ok");
+          return;
+        }
+      }
+    }
     if (auth.currentUser?.uid === user.uid) setView(photographer.active ? "approved" : "off");
     return;
   }
