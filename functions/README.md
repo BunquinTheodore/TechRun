@@ -34,6 +34,26 @@ per photographer GCash orders, and the admin setup callables. Settings live in `
     `firebase deploy --only firestore:rules,firestore:indexes,storage`. Wait for the indexes and the TTL policies on
     `orders.expireAt`, `mail.expireAt` and `rateLimits.expireAt` before announcing.
 
+## Photographer onboarding subdomain
+
+`photographers/index.html` takes applications: name, government ID and selfie, portfolio, GCash details. Admins decide
+in the queue on `photos/admin.html`. Approval creates the photographer, and the page links to `photos/upload.html`.
+The page also works at `/photographers/` on the main site, so it can be tested before the subdomain exists.
+
+1. Vercel > Project > Settings > Domains: add `photographers.<domain>` and create the DNS record it shows. With no
+   domain yet, add `techrun-photographers.vercel.app` instead (free, no DNS). Merging does not create either one.
+   `vercel.json` sends the root of both to the onboarding page; any other name needs adding there.
+2. Firebase console > Authentication > Settings > Authorized domains: add the subdomain, or sign in fails.
+   If the web API key has HTTP referrer limits, add it there too.
+3. `functions/.env`: `PHOTOGRAPHERS_URL=https://photographers.<domain>` for the links in decision emails.
+4. Deploy the Firestore rules and indexes, the Storage rules and the functions (setup step 10).
+5. Files from people who upload an ID but never finish applying are not deleted by a decision. Add a lifecycle rule
+   to the default Storage bucket: delete objects with prefix `verification/` older than 30 days. An application
+   left waiting longer than that loses its ID photos, so review before then or ask for new ones.
+
+`verification/{uid}/` (ID and selfie) is readable by admins only and deleted when an application is approved or
+declined. If that delete fails, the admin page says so and the function logs `application files not deleted`.
+
 ## Upgrading a project that already has photographers
 
 After deploying the functions, move saved GCash details and QR images to their private locations
@@ -46,9 +66,11 @@ once more for every admin: they keep the role and sign in again, with an email l
 
 ## Local emulators with sample data
 
+From the repo root, `npm install` once, then `npm run dev` (http://localhost:5000). The emulators need Java 25 or
+newer; without it `npm run dev` serves the pages only.
+
 ```sh
-npm run build
-firebase emulators:start --project techrun-2027          # from the repo root
+npm run dev                                              # from the repo root
 # in another terminal, from functions/:
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 \
 FIREBASE_STORAGE_EMULATOR_HOST=127.0.0.1:9199 node scripts/seed-emulator.mjs

@@ -55,6 +55,12 @@ service cloud.firestore {
       }
     }
 
+    // Photographer applications: the applicant sees their own status, admins see the queue.
+    match /photographerApplications/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow write: if false;
+    }
+
     // Orders: only the order's photographer may read (dashboard list; queries must filter photographerUid == uid).
     // Buyers go through the token checked callables (getOrder, submitReceipt, getDownloads).
     match /orders/{orderId} {
