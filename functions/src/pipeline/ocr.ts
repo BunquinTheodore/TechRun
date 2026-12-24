@@ -1,6 +1,6 @@
 // Cloud Vision TEXT_DETECTION on the scan image, mapped to OcrToken boxes for bibs.ts.
 
-import { ImageAnnotatorClient, protos } from "@google-cloud/vision";
+import type { ImageAnnotatorClient, protos } from "@google-cloud/vision";
 import type { OcrToken, TokenBox } from "./bibs";
 
 type IAnnotateImageResponse = protos.google.cloud.vision.v1.IAnnotateImageResponse;
@@ -13,8 +13,9 @@ export interface OcrResult {
 }
 
 let client: ImageAnnotatorClient | null = null;
-function visionClient(): ImageAnnotatorClient {
-  client ??= new ImageAnnotatorClient();
+/** Loaded on first use, so the functions that never read a photo (search, orders) start faster. */
+async function visionClient(): Promise<ImageAnnotatorClient> {
+  client ??= new (await import("@google-cloud/vision")).ImageAnnotatorClient();
   return client;
 }
 
@@ -59,7 +60,7 @@ export function annotationsToTokens(res: IAnnotateImageResponse | null | undefin
 
 /** Run TEXT_DETECTION on an in memory image. Throws on API errors so the caller can mark the photo for review. */
 export async function detectText(image: Buffer): Promise<OcrResult> {
-  const [res] = await visionClient().textDetection({ image: { content: image } });
+  const [res] = await (await visionClient()).textDetection({ image: { content: image } });
   if (res.error?.message) throw new Error(`Vision: ${res.error.message}`);
   return annotationsToTokens(res);
 }

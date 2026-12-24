@@ -11,9 +11,10 @@
 // Against the local Auth emulator instead (no credentials needed):
 //   FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 npx tsx scripts/grant-admin.ts someone@example.com --project techrun-2027
 //
-// The user has to sign out and in again (or refresh their ID token) before the new claim takes effect.
+// Both ways end every session of the account: the person signs in again with an email link or Google.
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
+import { keepOnlyOwnerSignIn } from "../src/lib/accounts";
 
 interface Args {
   email: string;
@@ -51,9 +52,13 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
+  // From here on only the owner of the address can sign in: by email link, or Google with this address.
+  if (!revoke) await keepOnlyOwnerSignIn(auth, user);
+
   const { admin: _previous, ...otherClaims } = user.customClaims ?? {};
   const claims = revoke ? otherClaims : { ...otherClaims, admin: true };
   await auth.setCustomUserClaims(user.uid, claims);
+  await auth.revokeRefreshTokens(user.uid);
   console.log(`${revoke ? "Removed admin from" : "Granted admin to"} ${email} (uid ${user.uid}) in ${projectId ?? "the default project"}.`);
   console.log("Claims now:", JSON.stringify(claims));
 }

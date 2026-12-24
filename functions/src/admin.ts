@@ -1,12 +1,12 @@
 // Admin only callables (require the admin custom claim), except tagPhoto which photographers may also call
 // for their own photos.
-import { randomBytes } from "node:crypto";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { logger } from "firebase-functions/v2";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { REGION } from "./config";
 import { auth, db } from "./firebase";
-import { callerOf, requireAdmin } from "./lib/authz";
+import { keepOnlyOwnerSignIn } from "./lib/accounts";
+import { callerOf, requireCurrentAdmin } from "./lib/authz";
 import { parseBibCsv } from "./lib/csv";
 import { withdrawIfInactive } from "./pipeline/photoDoc";
 import { invalid, normalizeBib, requireEmail, requireId, requireText } from "./lib/validate";
@@ -69,12 +69,8 @@ export async function setPhotographerPhotoStatus(
 async function getOrCreateUser(email: string, name: string): Promise<{ uid: string; created: boolean }> {
   try {
     const user = await auth().getUserByEmail(email);
-    // Anyone can register a password account for an address they do not own. Before granting a role to an
-    // unverified one, replace its password and end its sessions; the real owner signs in by email link or Google.
-    if (!user.emailVerified && user.providerData.some((p) => p.providerId === "password")) {
-      await auth().updateUser(user.uid, { password: randomBytes(32).toString("base64url") });
-      await auth().revokeRefreshTokens(user.uid);
-    }
+    // Before the role is granted: only the owner of the address may be able to use this account.
+    await keepOnlyOwnerSignIn(auth(), user);
     return { uid: user.uid, created: false };
   } catch (err) {
     if ((err as { code?: string }).code !== "auth/user-not-found") throw err;
@@ -86,7 +82,7 @@ async function getOrCreateUser(email: string, name: string): Promise<{ uid: stri
 export const invitePhotographer = onCall<InvitePhotographerRequest, Promise<InvitePhotographerResponse>>(
   { region: REGION },
   async (request) => {
-    const admin = requireAdmin(request);
+    const admin = await requireCurrentAdmin(request, auth());
     const data = (request.data ?? {}) as Partial<InvitePhotographerRequest>;
     const email = requireEmail(data.email);
     const name = requireText(data.name, "name", 120);
@@ -144,7 +140,7 @@ async function resolveUid(data: Partial<RevokePhotographerRequest>): Promise<str
 export const revokePhotographer = onCall<RevokePhotographerRequest, Promise<RevokePhotographerResponse>>(
   { region: REGION },
   async (request) => {
-    const admin = requireAdmin(request);
+    const admin = await requireCurrentAdmin(request, auth());
     const uid = await resolveUid((request.data ?? {}) as Partial<RevokePhotographerRequest>);
     const user = await auth().getUser(uid);
     const { photographer: _removed, ...claims } = user.customClaims ?? {};
@@ -182,7 +178,7 @@ async function writeBibs(firestore: Firestore, eventId: string, rows: { bib: str
 export const importBibs = onCall<ImportBibsRequest, Promise<ImportBibsResponse>>(
   { region: REGION, timeoutSeconds: 300, memory: "512MiB" },
   async (request) => {
-    const admin = requireAdmin(request);
+    const admin = await requireCurrentAdmin(request, auth());
     const data = (request.data ?? {}) as Partial<ImportBibsRequest>;
     const eventId = requireId(data.eventId, "eventId");
     if (typeof data.csvText !== "string") invalid("csvText is required (the raw CSV file text)");
@@ -216,6 +212,7 @@ export const tagPhoto = onCall<TagPhotoRequest, Promise<TagPhotoResponse>>(
   async (request) => {
     const caller = callerOf(request);
     if (!caller.isAdmin && !caller.isPhotographer) throw new HttpsError("permission-denied", "Not allowed to tag photos.");
+    if (caller.isAdmin) await requireCurrentAdmin(request, auth());
     const data = (request.data ?? {}) as Partial<TagPhotoRequest>;
     const photoId = requireId(data.photoId, "photoId");
     const bibs = requireBibList(data.bibs);

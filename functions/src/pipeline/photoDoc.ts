@@ -24,16 +24,20 @@ export type PipelineState = "running" | "done" | "failed";
 
 export interface PipelineLock {
   sourceGeneration?: string;
+  /** Generation of the clean original the pipeline saved over the upload. */
+  cleanGeneration?: string;
   pipelineState?: PipelineState;
   pipelineStartedAtMs?: number;
 }
 
-/** True when this generation of the original was already processed or is being processed right now. */
+/**
+ * True when this object was already processed or is being processed right now. Saving the clean original fires the
+ * trigger again with a new generation: that event finds either the run that saved it or its result.
+ */
 export function shouldSkipRun(lock: PipelineLock | undefined, generation: string, nowMs: number): boolean {
-  if (!lock || lock.sourceGeneration !== generation) return false;
-  if (lock.pipelineState === "done") return true;
-  if (lock.pipelineState === "running") return nowMs - (lock.pipelineStartedAtMs ?? 0) < PIPELINE_LOCK_MS;
-  return false;
+  if (lock?.pipelineState === "running") return nowMs - (lock.pipelineStartedAtMs ?? 0) < PIPELINE_LOCK_MS;
+  if (lock?.pipelineState !== "done") return false;
+  return lock.sourceGeneration === generation || lock.cleanGeneration === generation;
 }
 
 export type TagFields = Pick<PhotoDoc, "bibs" | "suggestedBibs" | "status" | "source" | "confidence" | "reviewedAt">;

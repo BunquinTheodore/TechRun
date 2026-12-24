@@ -1,15 +1,12 @@
 // Scenes 20-24: highlights-rest, showcase-1, showcase-2, partners-rest, blast.
-import { pad, q, qa, esc, count, linkAttrs } from "./util.js";
+import { HOT, SHORT_WIDE, TOUCH, isCalm, pad, q, qa, esc, count, linkAttrs } from "./util.js";
 import { PALETTE, GRADIENT_STOPS, LIGHT_FIELDS } from "../palette.js";
-import { PORTRAIT, SW, DH, lay } from "../stage.js";
+import { PORTRAIT, SW, SH, DH, lay, floor } from "../stage.js";
 
 const ACT_HL = "04 · Highlights";
 const ACT_KITS = "03 · Race Kit";
 const ACT_PARTNERS = "07 · Partners";
 const ACT_REGISTER = "05 · Register";
-// touch screens (no hover): the hint copy says "tap" / "hold" instead of "hover"
-const TOUCH = typeof matchMedia === "function" && matchMedia("(hover: none)").matches;
-
 const ARROW = (px = 34) =>
   `<svg viewBox="0 0 24 24" width="${px}" height="${px}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square" aria-hidden="true"><path d="M5 19L19 5M8 5h11v11"/></svg>`;
 const scope = (slug) => `.scene[data-slug="${slug}"]`;
@@ -21,12 +18,12 @@ const gradDefs = (id) => `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" 
 
 // shared pieces (eyebrow, label, live dot); `S` is the scene scope selector
 const baseCss = (S) => `
-${S} .hl-eb{position:absolute;display:flex;align-items:center;gap:19px;font:700 20px/1 var(--mono);letter-spacing:.34em;text-transform:uppercase;white-space:nowrap;color:var(--lime)}
+${S} .hl-eb{position:absolute;display:flex;align-items:center;gap:19px;font:700 ${floor(20, 11)}/1 var(--mono);letter-spacing:.34em;text-transform:uppercase;white-space:nowrap;color:var(--lime)}
 ${S}.lime .hl-eb,${S}.cyan .hl-eb,${S}.orange .hl-eb,${S}.paper .hl-eb{color:var(--ink)}
-${S} .hl-lab{position:absolute;font:700 20px/1 var(--mono);letter-spacing:.3em;text-transform:uppercase;white-space:nowrap}
+${S} .hl-lab{position:absolute;font:700 ${floor(20, 11)}/1 var(--mono);letter-spacing:.3em;text-transform:uppercase;white-space:nowrap}
 ${S} .hl-dot{display:inline-block;width:14px;height:14px;border-radius:50%;background:currentColor;margin-right:14px;vertical-align:1px}${PORTRAIT ? `
-${S} .hl-eb{font-size:28px}
-${S} .hl-lab{font-size:28px}` : ""}`;
+${S} .hl-eb{font-size:${floor(28)};letter-spacing:.16em}
+${S} .hl-lab{font-size:${floor(28)};letter-spacing:.16em}` : ""}`;
 
 /* ---------------- scene 20: highlights-rest ---------------- */
 // hold this long on a touch card to open its preview instead of following the link
@@ -38,9 +35,10 @@ function highlightsRest(C) {
   const list = C.highlights, n = list.length;
   // desktop: header over one row of tall poster cards; portrait: stacked header over a 2x2 grid
   const G = lay(
-    { cols: 4, gap: 40, x: 100, w: 400, y0: 336, yEnd: 976, eb: [100, 96], tag: "right:100px;top:100px", head: [146, 136], rule: [300, 1720],
+    // the row ends above the runner's track also in wide, low windows
+    { cols: 4, gap: 40, x: 100, w: 400, y0: 336, yEnd: 924, eb: [100, 96], tag: "right:100px;top:100px", head: [146, 136], rule: [300, 1720],
       pv: { w: 520, h: 480 } },
-    { cols: 2, gap: 20, x: 90, w: 440, y0: 278, yEnd: 1390, eb: [90, 30], tag: "left:90px;top:76px", head: [114, 112], rule: [250, 900],
+    { cols: 2, gap: 20, x: 90, w: 440, y0: 278, yEnd: 1390, eb: [90, 14], tag: `left:90px;top:calc(26px + ${floor(28)})`, head: [128, 112], rule: [254, 900],
       pv: { w: 760, h: 720 } },
   );
   const { cols: COLS, gap: GAP, x: X0, w: W, y0: Y0, yEnd: YEND } = G;
@@ -63,25 +61,25 @@ function highlightsRest(C) {
     turn: null, rest: TOUCH ? "hold a card to preview, tap to open" : "hover a card to preview, click to open", restAt: 0.3, shoe: false,
     html: `<style>${baseCss(S)}
 ${S} .hl-card{position:absolute;display:flex;flex-direction:column;justify-content:flex-end;gap:14px;padding:0 24px 22px;border:3px solid var(--ink);
-  text-decoration:none;overflow:hidden;transition:background-color .2s,color .2s,box-shadow .2s;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+  text-decoration:none;overflow:hidden;transition:background-color .16s,color .16s,box-shadow .16s;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 ${S} .hl-card.f-ink{background:var(--ink);color:var(--paper)}
 ${S} .hl-card.f-paper{background:var(--paper);color:var(--ink)}
 ${S} .hl-card.f-lime{background:var(--lime);color:var(--ink)}
 ${S} .hl-card.f-orange{background:var(--orange);color:var(--ink)}
 ${S} .hl-card.f-cyan{background:transparent;color:var(--ink)}
-${S} .hl-card:hover,${S} .hl-card:focus-visible,${S} .hl-card.pv-on{background:var(--ink);color:var(--paper);box-shadow:10px 10px 0 rgba(var(--ink-rgb),.55)}
-${S} .hl-card.f-ink:hover,${S} .hl-card.f-ink:focus-visible,${S} .hl-card.f-ink.pv-on{background:var(--paper);color:var(--ink)}
+${S} .hl-card${HOT},${S} .hl-card:focus-visible,${S} .hl-card.pv-on{background:var(--ink);color:var(--paper);box-shadow:10px 10px 0 rgba(var(--ink-rgb),.55)}
+${S} .hl-card.f-ink${HOT},${S} .hl-card.f-ink:focus-visible,${S} .hl-card.f-ink.pv-on{background:var(--paper);color:var(--ink)}
 ${S} .hl-ph{position:absolute;left:0;top:0;right:0;bottom:172px;border-bottom:3px solid var(--ink);overflow:hidden;background:var(--ink)}
 ${S} .hl-ph img{left:0;top:0;width:100%;height:100%;transform:scale(1.04);transition:transform .4s;-webkit-user-drag:none}
 ${S} .hl-ph.sp{background:transparent}
 ${S} .hl-ph.sp img{object-fit:contain;padding:12px 0;transform:none}
-${S} .hl-card:hover .hl-ph img,${S} .hl-card:focus-visible .hl-ph img{transform:scale(1.1)}
-${S} .hl-top{display:flex;justify-content:space-between;gap:16px;font:700 16px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;white-space:nowrap}
-${S} .hl-top span:first-child{opacity:.7}
+${S} .hl-card${HOT} .hl-ph img,${S} .hl-card:focus-visible .hl-ph img{transform:scale(1.1)}
+${S} .hl-top{display:flex;justify-content:space-between;gap:16px;font:700 ${floor(16, 11)}/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;white-space:nowrap}
+${S} .hl-top span:first-child{opacity:.8}
 ${S} .hl-nm{font:900 44px/.95 var(--sans);font-stretch:75%;letter-spacing:-.02em;text-transform:uppercase;padding-right:52px;min-height:84px;display:flex;align-items:flex-end}
 ${S} .hl-ar{position:absolute;right:20px;bottom:20px;transition:transform .25s}
-${S} .hl-card:hover .hl-ar,${S} .hl-card:focus-visible .hl-ar{transform:translate(5px,-5px);color:var(--lime)}
-${S} .hl-card.f-ink:hover .hl-ar,${S} .hl-card.f-ink:focus-visible .hl-ar{color:var(--ink)}
+${S} .hl-card${HOT} .hl-ar,${S} .hl-card:focus-visible .hl-ar{transform:translate(5px,-5px);color:var(--lime)}
+${S} .hl-card.f-ink${HOT} .hl-ar,${S} .hl-card.f-ink:focus-visible .hl-ar{color:var(--ink)}
 ${S} .hl-n{font-size:128px;margin-right:.12em}
 ${S} .hl-pv{z-index:20;width:${PV.w + 12}px;opacity:0;visibility:hidden;transform:scale(.88);transform-origin:50% 60%;
   transition:opacity .16s,transform .22s cubic-bezier(.2,1.3,.4,1),visibility 0s .22s;box-shadow:1px 1px 0 var(--ink),18px 18px 0 rgba(var(--ink-rgb),.35)}
@@ -95,7 +93,7 @@ ${S} .hl-pv .pv-go{font:400 20px/1 var(--pixel);letter-spacing:.06em;text-transf
 ${S} .hl-n{font-size:104px}
 ${S} .hl-card{padding:0 22px 20px;gap:10px}
 ${S} .hl-ph{bottom:184px}
-${S} .hl-top{font-size:24px;letter-spacing:.08em}
+${S} .hl-top{font-size:${floor(24, 10.5)};letter-spacing:.02em}
 ${S} .hl-nm{font-size:48px;padding-right:44px;min-height:92px}
 ${S} .hl-ar{right:18px;bottom:22px}
 ${S} .hl-pv .pv-cat{font-size:28px}
@@ -128,7 +126,7 @@ ${S} .hl-pv .pv-go{font-size:28px}` : ""}
       });
       count(intro, (v) => { nEl.textContent = pad(Math.min(n, Math.ceil(v - 1e-6))); }, 0, n, 0.3, n * STEP + 0.3);
       // entering the scene (film time crosses 0.02) plays it from the start; leaving backwards resets it for next time
-      tl.call(() => intro.restart(), null, 0.02);
+      tl.call(() => (isCalm() ? intro.progress(1) : intro.restart()), null, 0.02);
       tl.call(() => intro.pause(0), null, 0.005);
       // a fast scroll past the page finishes the intro first, so its tweens never fight the exit fade
       tl.call(() => intro.progress(1), null, 1.14);
@@ -302,13 +300,16 @@ ${S} .hl-badge .hl-bt{position:absolute;inset:0;display:flex;flex-direction:colu
 ${S} .hl-badge b{max-width:150px;font:900 56px/.88 var(--sans);font-stretch:75%;letter-spacing:-.02em;text-transform:uppercase}
 ${S} .hl-badge small{margin-top:8px;max-width:150px;font:700 16px/1.2 var(--mono);letter-spacing:.12em;text-transform:uppercase}${PORTRAIT ? `
 ${S} .hl-ghost{display:none}
-${S} .hl-pitch{font-size:36px}
+${S} .hl-pitch{font-size:${floor(38, 14)};text-wrap:balance}
+${S} .hl-links{align-items:flex-end;width:330px;height:309px}
+${S} .hl-links a{height:100%;align-items:flex-end;justify-content:space-between;width:100%;white-space:normal;font-size:${floor(28)};line-height:1.35;letter-spacing:.12em}
+${S} .hl-links svg{flex:none;width:${floor(32, 13)};height:${floor(32, 13)}}
 ${S} .hl-ttl{font-size:144px}
 ${S} .hl-stack{width:900px;font-size:28px;line-height:1.35;white-space:normal}
 ${S} .hl-feats span{font-size:28px}
 ${S} .hl-badge b{font-size:72px}
-${S} .crt-idle{font-size:32px;gap:24px}
-${S} .crt-hd{font-size:28px}` : ""}`;
+${S} .crt-idle{font-size:min(${floor(34, 13)},38px);gap:24px;padding:0 6%}
+${S} .crt-hd{font-size:min(${floor(30, 12)},38px)}` : ""}`;
 
 // Layout of a showcase frame. With bibs (s.bibs): desktop has the copy on the left and a collage on the right
 // (singlets window, the CRT monitor holding the bibs in front of its corner); portrait stacks title, copy,
@@ -318,8 +319,8 @@ function showcaseLayout(s) {
     ? lay(
       { x: 110, ghost: [560, 120], eb: 150, ttl: 236, pitch: 600, pitchW: 820, links: 744,
         win: [980, 110, 600, 296], crt: [1230, 420, 600], badge: [1480, 16, 220] },
-      { x: 90, ghost: [300, 420], eb: 30, ttl: 76, pitch: 356, pitchW: 900, links: 520, linksX: 660,
-        win: [90, 488, 540, 267], crt: [210, 830, 660], badge: null },
+      { x: 90, ghost: [300, 420], eb: 14, ttl: 64, pitch: 336, pitchW: 900, links: 500, linksX: 660,
+        win: [90, 500, 540, 267], crt: [210, 840, 660], badge: null },
     )
     : lay(
       { x: 110, ghost: [560, 120], eb: 110, ttl: 196, pitch: 556, pitchW: 1000, lab: 646, extra: 690, stack: 822, links: 904, win: [1120, 360, 700, 345] },
@@ -471,8 +472,8 @@ function blast(C) {
     ? `${maskLine(esc(words.join(" ")))}${maskLine(`<span class="ol">${esc(last)}</span>`)}`
     : maskLine(`${esc(words.join(" "))} <span class="ol">${esc(last)}</span>`);
   const G = lay(
-    { x: 100, eb: 92, mega: 140, win: [1420, 150], rows: 380, rowsW: 1720, photos: 750, foot: 902 },
-    { x: 90, eb: 30, mega: 76, win: [580, 300], rows: 548, rowsW: 900, photos: 1100, foot: 1262 },
+    { x: 100, eb: 92, mega: 140, win: [1420, 150], rows: 380, rowsW: 1720 },
+    { x: 90, eb: 14, mega: 76, win: [580, 300], rows: 540, rowsW: 900 },
   );
   const rows = ct.links.map((l) => `<a class="hl-row" ${linkAttrs(l.url)}>
       <span class="hl-rl">${esc(l.label)}</span><span class="hl-rv">${esc(l.value)}</span>${ARROW(34)}</a>`).join("");
@@ -481,18 +482,25 @@ function blast(C) {
     turn: [0.2, "lime"], rest: null, restAt: null, shoe: false,
     html: `<style>${baseCss(S)}
 ${S} .hl-wrap .hl-eb{color:inherit}
-${S} .hl-row{display:grid;grid-template-columns:300px 1fr 70px;align-items:center;height:84px;padding:0 24px;color:inherit;text-decoration:none;
-  border-top:2px solid currentColor;transition:background-color .2s,color .2s,padding .25s}
+/* one column that flows, so bigger type on a small screen pushes the rest down instead of running into it */
+${S} .hl-col{display:grid;justify-items:start;gap:${lay(34, 30)}px}
+${S} .hl-rows{width:100%}
+${S} .hl-row{display:grid;grid-template-columns:300px 1fr 70px;align-items:center;height:${floor(84, 40)};padding:0 24px;color:inherit;text-decoration:none;
+  border-top:2px solid currentColor;transition:background-color .16s,color .16s}
 ${S} .hl-row:last-child{border-bottom:2px solid currentColor}
-${S} .hl-row:hover,${S} .hl-row:focus-visible{background:var(--ink);color:var(--paper);padding-left:46px}
-${S} .hl-rl{font:700 20px/1 var(--mono);letter-spacing:.24em;text-transform:uppercase;opacity:.8}
+${S} .hl-row span{transition:transform .2s ease-out}
+${S} .hl-row${HOT},${S} .hl-row:focus-visible{background:var(--ink);color:var(--paper)}
+${S} .hl-row${HOT} span,${S} .hl-row:focus-visible span{transform:translateX(22px)}
+${S} .hl-rl{font:700 ${floor(20, 11)}/1 var(--mono);letter-spacing:.24em;text-transform:uppercase;opacity:.85}
 ${S} .hl-rv{font:900 48px/1 var(--sans);font-stretch:75%;letter-spacing:-.01em;text-transform:uppercase;white-space:nowrap}
-${S} .hl-row svg{justify-self:end;transition:transform .25s,color .2s}
-${S} .hl-row:hover svg,${S} .hl-row:focus-visible svg{transform:translate(6px,-6px);color:var(--lime)}
-${S} a.hl-photos{position:absolute;display:inline-flex;align-items:center;gap:18px;height:88px;padding:0 44px;border-radius:999px;
-  background:var(--ink);color:var(--paper);text-decoration:none;font:900 36px/1 var(--sans);font-stretch:75%;letter-spacing:.02em;text-transform:uppercase;
-  white-space:nowrap;box-shadow:0 0 0 rgba(var(--ink-rgb),0);transition:translate .25s,box-shadow .25s}
-${S} a.hl-photos:hover,${S} a.hl-photos:focus-visible{translate:0 -4px !important;box-shadow:0 16px 32px rgba(var(--ink-rgb),.35),0 6px 0 rgba(var(--ink-rgb),.25)}
+${S} .hl-row svg{justify-self:end;transition:transform .2s ease-out,color .16s}
+${S} .hl-row${HOT} svg,${S} .hl-row:focus-visible svg{transform:translate(6px,-6px);color:var(--lime)}
+${S} a.hl-photos{display:inline-flex;align-items:center;gap:18px;height:${floor(88, 44)};padding:0 44px;border-radius:999px;
+  background:var(--ink);color:var(--paper);text-decoration:none;font:900 ${floor(36, 14)}/1 var(--sans);font-stretch:75%;letter-spacing:.02em;text-transform:uppercase;
+  white-space:nowrap;box-shadow:0 0 0 rgba(var(--ink-rgb),0);transition:translate .16s,box-shadow .16s,background-color .16s}
+${S} a.hl-photos:active{color:var(--lime)}
+${S} a.hl-photos${HOT},${S} a.hl-photos:focus-visible{translate:0 -4px !important;box-shadow:0 16px 32px rgba(var(--ink-rgb),.35),0 6px 0 rgba(var(--ink-rgb),.25)}
+${S} .hl-foot{position:static;display:flex;justify-content:space-between;gap:40px;width:100%;margin-top:${lay(30, 6)}px;letter-spacing:${lay(".16em", ".08em")};font-size:${floor(16, 11)}}
 ${S} .hl-cover{z-index:3}
 ${S} .hl-ban{display:flex;align-items:center;gap:20px;padding:0 24px;background:var(--ink);color:var(--paper)}
 ${S} .hl-ban img{position:static;width:112px;height:auto;flex:none}
@@ -500,14 +508,16 @@ ${S} .hl-ban-t{display:flex;flex-direction:column;line-height:1}
 ${S} .hl-ban-t b{font-size:40px;font-weight:400;line-height:.9}
 ${S} .hl-ban-t i{font:700 20px/1 var(--sans);font-style:normal;letter-spacing:.5em;margin:8px -.5em 0 0}
 ${S} .hl-ban-t small{margin-top:12px;font:400 12px/1.2 var(--mono);letter-spacing:.08em;color:var(--lime)}${PORTRAIT ? `
-${S} .hl-row{grid-template-columns:1fr 50px;grid-template-rows:auto auto;row-gap:12px;height:130px;align-content:center}
-${S} .hl-rl{grid-row:1;font-size:28px}
-${S} .hl-rv{grid-row:2;font-size:52px}
-${S} .hl-row svg{grid-column:2;grid-row:1 / span 2}
-${S} a.hl-photos{height:104px;padding:0 52px;font-size:40px}
-${S} .hl-foot{flex-direction:column;gap:14px;white-space:normal;font-size:24px !important;line-height:1.35}` : ""}
+${S} .hl-row{grid-template-columns:1fr 50px;grid-template-rows:auto auto;row-gap:10px;height:${floor(130 + Math.min(30, Math.round((SH - DH) / 12)), 47)};align-content:center}
+${S} .hl-rl{grid-row:1;font-size:${floor(28)};letter-spacing:.16em}
+${S} .hl-rv{grid-row:2;font-size:${floor(54, 16.2)}}
+${S} .hl-row svg{grid-column:2;grid-row:1 / span 2;width:${floor(38, 15)};height:${floor(38, 15)}}
+${S} a.hl-photos{height:${floor(116, 48)};padding:0 52px;font-size:${floor(42, 15)}}
+${S} .hl-foot{flex-direction:column;gap:6px;white-space:normal;font-size:${floor(24)};line-height:1.35}` : `
+${SHORT_WIDE}{${S} .hl-col{grid-template-columns:auto 1fr;align-items:center}${S} .hl-rows{grid-column:1 / -1}
+  ${S} .hl-foot{flex-direction:column;gap:10px;margin:0}}`}
 </style>
-      <div class="iris hl-iris" style="width:2600px;height:2600px;margin:-1300px 0 0 -1300px;background:var(--lime);z-index:0"></div>
+      <div class="iris hl-iris" style="width:4500px;height:4500px;margin:-2250px 0 0 -2250px;background:var(--lime);z-index:0"></div>
       <div class="hl-wrap" style="position:absolute;inset:0;z-index:2;color:var(--paper)">
         <div class="hl-eb" style="left:${G.x}px;top:${G.eb}px"><span class="hl-dot"></span>${esc(ACT_REGISTER)} · ${esc(C.organizer.date)}</div>
         <h2 class="mega hl-mega abs" style="left:${G.x - 6}px;top:${G.mega}px;white-space:nowrap">${headline}</h2>
@@ -518,11 +528,13 @@ ${S} .hl-foot{flex-direction:column;gap:14px;white-space:normal;font-size:24px !
             <div class="hl-ban-t"><b class="pixel">TECHRUN</b><i>2027</i><small>${esc(C.brand.tagline)}</small></div>
           </div>
         </div>
-        <div class="hl-rows abs" style="left:${G.x}px;top:${G.rows}px;width:${G.rowsW}px">${rows}</div>
-        <a class="hl-photos" ${linkAttrs(C.photos.url)} style="left:${G.x}px;top:${G.photos}px"><span>${esc(C.photos.label)}</span>${ARROW(28)}</a>
-        <div class="hl-foot hl-lab" style="left:${G.x}px;right:${G.x}px;top:${G.foot}px;display:flex;justify-content:space-between;gap:40px;letter-spacing:.16em;font-size:16px">
-          <span>${esc(ct.footer)}</span>
-          <span>${esc(L.city)} · ${esc(L.venue)}</span>
+        <div class="hl-col abs" style="left:${G.x}px;top:${G.rows}px;width:${G.rowsW}px">
+          <div class="hl-rows">${rows}</div>
+          <a class="hl-photos" ${linkAttrs(C.photos.url)}><span>${esc(C.photos.label)}</span>${ARROW(28)}</a>
+          <div class="hl-foot hl-lab">
+            <span>${esc(ct.footer)}</span>
+            <span>${esc(L.city)} · ${esc(L.venue)}</span>
+          </div>
         </div>
       </div>`,
     anim(root, tl) {

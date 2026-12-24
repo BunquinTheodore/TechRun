@@ -29,10 +29,10 @@ per photographer GCash orders, and the admin setup callables. Settings live in `
    `npx tsx scripts/grant-admin.ts <email> --project techrun-2027`.
 9. Before launch, add the reCAPTCHA Enterprise key to `js/photos/firebase.js` and set `ENFORCE_APP_CHECK = true`
    in `src/config.ts` together.
-10. Deploy: `npm ci && npm run typecheck && npm test`, then from the repo root
-    `firebase deploy --only firestore:rules,firestore:indexes,storage`, `firebase deploy --only functions`,
-    `firebase deploy --only hosting`. Wait for the indexes and the TTL policies on `orders.expireAt` and
-    `rateLimits.expireAt` before announcing.
+10. Deploy: `npm ci && npm run typecheck && npm test`, then from the repo root and in this order
+    `firebase deploy --only functions`, `firebase deploy --only hosting`,
+    `firebase deploy --only firestore:rules,firestore:indexes,storage`. Wait for the indexes and the TTL policies on
+    `orders.expireAt`, `mail.expireAt` and `rateLimits.expireAt` before announcing.
 
 ## Photographer onboarding subdomain
 
@@ -59,6 +59,10 @@ declined. If that delete fails, the admin page says so and the function logs `ap
 After deploying the functions, move saved GCash details and QR images to their private locations
 (`npx tsx scripts/migrate-gcash.ts --project <project-id> --bucket <default bucket>`, then again with `--apply`),
 then deploy the rules and hosting. Photographers cannot take orders between the functions deploy and the migration.
+
+Then run `scripts/migrate-private.ts` the same way, which brings older orders and photos to the current format. Invite
+every active photographer once more on `photos/admin.html` (same email, name and credit line) and run `grant-admin.ts`
+once more for every admin: they keep the role and sign in again, with an email link or Google.
 
 ## Local emulators with sample data
 

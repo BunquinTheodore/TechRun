@@ -1,7 +1,7 @@
 // Derived images with sharp: auto orient, strip metadata (GPS included), scan / preview and thumb (watermarked) JPEGs.
 
 import sharp, { type Sharp } from "sharp";
-import { JPEG_QUALITY, SIZES, WATERMARK_TEXT } from "../config";
+import { JPEG_QUALITY, MAX_IMAGE_PIXELS, SIZES, WATERMARK_TEXT } from "../config";
 import { readCaptureTime } from "./exif";
 
 export interface DerivedImage {
@@ -73,7 +73,7 @@ async function watermarked(base: Sharp, edge: number, quality: number, text: str
 
 /** Make the three derived JPEGs. Output carries no EXIF, GPS or ICC metadata (sharp strips by default). */
 export async function deriveImages(input: Buffer, watermarkText: string = WATERMARK_TEXT): Promise<DerivedImages> {
-  const source = sharp(input, { failOn: "error" });
+  const source = sharp(input, { failOn: "error", limitInputPixels: MAX_IMAGE_PIXELS });
   const meta = await source.metadata();
   const base = source.clone().rotate();
 

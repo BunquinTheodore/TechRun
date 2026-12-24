@@ -1,7 +1,7 @@
 // Scenes 06-10: location, timezone, organizer, distances, distances-rest.
-import { pad, q, qa, esc, clamp, count, linkAttrs } from "./util.js";
+import { HOT, pad, q, qa, esc, clamp, count, linkAttrs, spriteHtml } from "./util.js";
 import { PALETTE, GRADIENT_STOPS, rgba } from "../palette.js";
-import { PORTRAIT, lay } from "../stage.js";
+import { PORTRAIT, SH, DH, lay, floor } from "../stage.js";
 
 const WORLD_URL = "https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json";
 const INK = PALETTE.ink;
@@ -329,8 +329,7 @@ const RUNNER_KEYS = ["cyber", "hoodie", "cap"];
 // 10K runs with the girl sprite (client supplied chibi5, visor and bun)
 // brand accent per distance, in category order: 3K cyan, 5K lime, 10K orange
 const ROW_ACCENTS = ["cyan", "lime", "orange"];
-const runnerFor = (C, c, i) => (String(c.name).toUpperCase() === "10K" ? C.assets.runners.girl
-  : C.assets.runners[RUNNER_KEYS[i % RUNNER_KEYS.length]]);
+const runnerFor = (c, i) => (String(c.name).toUpperCase() === "10K" ? "girl" : RUNNER_KEYS[i % RUNNER_KEYS.length]);
 const S = '.scene[data-slug="distances-rest"]';
 const restCss = (ROW) => `
   <style>
@@ -340,30 +339,31 @@ const restCss = (ROW) => `
     ${S} .dr-count b{color:var(--lime);font-weight:700}
     ${S} .dr{--acc:var(--lime);position:absolute;left:90px;width:1740px;height:${ROW}px;display:grid;
       grid-template-columns:72px 210px 1fr 440px 230px 56px;align-items:center;padding:0 22px 0 24px;
-      color:var(--paper);text-decoration:none;transition:background-color .25s,color .25s}
+      color:var(--paper);text-decoration:none;transition:background-color .16s,color .16s}
     ${S} .dr.acc-cyan{--acc:var(--cyan)}
     ${S} .dr.acc-orange{--acc:var(--orange)}
-    ${S} .dr:hover,${S} .dr:focus-visible{background:var(--acc);color:var(--ink)}
-    ${S} .dr-i{font-size:24px;color:var(--acc);transition:color .25s}
-    ${S} .dr:hover .dr-i,${S} .dr:focus-visible .dr-i{color:var(--ink)}
+    ${S} .dr${HOT},${S} .dr:focus-visible{background:var(--acc);color:var(--ink)}
+    ${S} .dr-i{font-size:${floor(24, 11)};color:var(--acc);transition:color .25s}
+    ${S} .dr${HOT} .dr-i,${S} .dr:focus-visible .dr-i{color:var(--ink)}
     ${S} .dr-run{position:relative;width:192px;height:192px}
     ${S} .dr-run img{left:0;top:0;width:192px;height:192px;transition:opacity .15s}
     ${S} .dr-run .run{opacity:0}
-    ${S} .dr:hover .dr-run img,${S} .dr:focus-visible .dr-run img{filter:drop-shadow(2px 0 0 var(--ink)) drop-shadow(-2px 0 0 var(--ink)) drop-shadow(0 2px 0 var(--ink)) drop-shadow(0 -2px 0 var(--ink))}
-    ${S} .dr:hover .dr-run .walk,${S} .dr:focus-visible .dr-run .walk{opacity:0}
-    ${S} .dr:hover .dr-run .run,${S} .dr:focus-visible .dr-run .run{opacity:1}
+    ${S} .dr${HOT} .dr-run img,${S} .dr:focus-visible .dr-run img{filter:drop-shadow(2px 0 0 var(--ink)) drop-shadow(-2px 0 0 var(--ink)) drop-shadow(0 2px 0 var(--ink)) drop-shadow(0 -2px 0 var(--ink))}
+    ${S} .dr${HOT} .dr-run .walk,${S} .dr:focus-visible .dr-run .walk{opacity:0}
+    ${S} .dr${HOT} .dr-run .run,${S} .dr:focus-visible .dr-run .run{opacity:1}
     ${S} .dr-name span{font:900 148px/.9 var(--sans);font-stretch:75%;letter-spacing:-.03em;white-space:nowrap;color:var(--acc);transition:color .25s}
-    ${S} .dr:hover .dr-name span,${S} .dr:focus-visible .dr-name span{color:var(--ink)}
+    ${S} .dr${HOT} .dr-name span,${S} .dr:focus-visible .dr-name span{color:var(--ink)}
     ${S} .dr-meta{display:grid;gap:12px}
     ${S} .dr-meta b{font:700 28px/1.1 var(--mono);letter-spacing:.14em;text-transform:uppercase}
-    ${S} .dr-meta i{font:600 20px/1.2 var(--mono);font-style:normal;letter-spacing:.12em;text-transform:uppercase;color:rgba(var(--paper-rgb),.72);transition:color .25s}
-    ${S} .dr:hover .dr-meta i,${S} .dr:focus-visible .dr-meta i{color:var(--ink)}
+    ${S} .dr-meta i{font:600 ${floor(20, 11)}/1.2 var(--mono);font-style:normal;letter-spacing:.12em;text-transform:uppercase;color:rgba(var(--paper-rgb),.78);transition:color .25s}
+    ${S} .dr${HOT} .dr-meta i,${S} .dr:focus-visible .dr-meta i{color:var(--ink)}
     ${S} .dr-bib{display:grid;gap:8px}
-    ${S} .dr-bib small{font:600 20px/1 var(--mono);letter-spacing:.22em;text-transform:uppercase;color:var(--acc);transition:color .25s}
-    ${S} .dr:hover .dr-bib small,${S} .dr:focus-visible .dr-bib small{color:var(--ink)}
+    ${S} .dr-bib small{font:600 ${floor(20, 11)}/1 var(--mono);letter-spacing:.22em;text-transform:uppercase;color:var(--acc);transition:color .25s}
+    ${S} .dr${HOT} .dr-bib small,${S} .dr:focus-visible .dr-bib small{color:var(--ink)}
     ${S} .dr-bib .pixel{font-size:48px;line-height:1}
+    ${S} .dr:active{transition-duration:.06s}
     ${S} .dr-arrow{justify-self:end;color:var(--acc);transition:transform .25s,color .25s}
-    ${S} .dr:hover .dr-arrow,${S} .dr:focus-visible .dr-arrow{color:var(--ink);transform:translate(6px,-6px)}${PORTRAIT ? `
+    ${S} .dr${HOT} .dr-arrow,${S} .dr:focus-visible .dr-arrow{color:var(--ink);transform:translate(6px,-6px)}${PORTRAIT ? `
     ${S} .dr{width:900px;grid-template-columns:184px 1fr auto;grid-template-rows:auto auto;
       grid-template-areas:"run name bib" "run meta meta";column-gap:28px;row-gap:16px;align-content:center;padding:0 24px}
     ${S} .dr-i{display:none}
@@ -372,23 +372,23 @@ const restCss = (ROW) => `
     ${S} .dr-name{grid-area:name;align-self:end}
     ${S} .dr-name span{font-size:136px}
     ${S} .dr-meta{grid-area:meta;padding-right:64px}
-    ${S} .dr-meta b{font-size:32px}
-    ${S} .dr-meta i{font-size:24px;line-height:1.3}
+    ${S} .dr-meta b{font-size:${floor(34, 13)}}
+    ${S} .dr-meta i{font-size:${floor(26)};line-height:1.35;letter-spacing:.06em;text-wrap:balance}
     ${S} .dr-bib{grid-area:bib;align-self:end;justify-items:end;padding-bottom:12px}
-    ${S} .dr-bib small{font-size:24px}
-    ${S} .dr-bib .pixel{font-size:52px}
-    ${S} .dr-arrow{position:absolute;right:24px;bottom:28px}` : ""}
+    ${S} .dr-bib small{font-size:${floor(26)};letter-spacing:.12em}
+    ${S} .dr-bib .pixel{font-size:${floor(56, 20)}}
+    ${S} .dr-arrow{position:absolute;right:24px;bottom:28px;width:${floor(40, 18)};height:${floor(40, 18)}}` : ""}
   </style>`;
 
 function categoryRow(C, c, i, ROW, TOP) {
-  const R = runnerFor(C, c, i);
+  const who = runnerFor(c, i), R = C.assets.runners[who], still = C.assets.runnerStatic[who];
   const acc = ROW_ACCENTS[i % ROW_ACCENTS.length];
   return `
     <a class="dr acc-${acc}" ${linkAttrs(c.url)} aria-label="Register for the ${esc(c.name)} ${esc(c.label)}" style="top:${TOP + i * ROW}px">
       <span class="mono dr-i">${pad(i + 1)}</span>
       <span class="dr-run">
-        <img class="sprite walk" src="${esc(R.walk)}" alt="">
-        <img class="sprite run" src="${esc(R.run)}" alt="">
+        ${spriteHtml(R.walk, still, "walk")}
+        ${spriteHtml(R.run, still, "run")}
       </span>
       <span class="mask dr-name"><span>${esc(c.name)}</span></span>
       <span class="dr-meta"><b>${esc(c.label)}</b><i>${esc(c.note)}</i></span>
@@ -401,7 +401,9 @@ function categoryRow(C, c, i, ROW, TOP) {
 function distancesRestScene(C) {
   const cats = C.categories.slice(0, 3);
   // desktop: big headline band on top, three rows below. portrait (1080 x 1400 design frame): all of it in one view
-  const ROW = lay(216, 364), TOP = lay(276, 248), X = lay(90, 90), LW = lay(1740, 900);
+  // and a tall phone gives part of its spare height to the rows
+  const MORE = lay(0, Math.min(216, SH - DH)), UP = Math.round(MORE / 2);
+  const ROW = lay(216, 364) + Math.round(MORE / 3), TOP = lay(276, 248) - UP, X = 90, LW = lay(1740, 900);
   const rows = cats.map((c, i) => categoryRow(C, c, i, ROW, TOP)).join("");
   // the top rule carries the brand gradient, the rest are faint paper hairlines
   const lines = Array.from({ length: cats.length + 1 }, (_, i) =>
@@ -411,8 +413,8 @@ function distancesRestScene(C) {
     stars: true, turn: null, rest: "pick your distance", restAt: 1.7, shoe: false,
     html: `
       ${restCss(ROW)}
-      <h2 class="mask dr-head" style="left:${lay(84, 84)}px;top:${lay(76, 36)}px"><span class="grad-text">Distances</span></h2>
-      <div class="abs mono dr-count" style="${lay("right:100px;top:192px;font-size:24px;letter-spacing:.2em", "left:90px;top:188px;font-size:28px;letter-spacing:.16em")}"><b>${pad(cats.length)}</b> categories · ${esc(C.brand.title)}</div>
+      <h2 class="mask dr-head" style="left:${lay(84, 84)}px;top:${lay(76, 36) - UP}px"><span class="grad-text">Distances</span></h2>
+      <div class="abs mono dr-count" style="${lay(`right:100px;top:192px;font-size:${floor(24, 11)};letter-spacing:.2em`, `left:90px;bottom:${DH - TOP + 14}px;font-size:${floor(28)};letter-spacing:.14em`)}"><b>${pad(cats.length)}</b> categories · ${esc(C.brand.title)}</div>
       ${lines}${rows}`,
     anim(root, tl) {
       root.classList.add("starry");

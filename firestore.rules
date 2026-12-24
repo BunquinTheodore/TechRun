@@ -23,14 +23,13 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Public photo index: safe fields only (no original path, generic error code only). Buyers see tagged photos
-    // only; review, untagged and withdrawn photos are for admins and the photographer who took them.
+    // Photo index: safe fields only (no original path, generic error code only). Runners search with the searchPhotos
+    // function, so nobody can read the list of bibs; photographers read their own photos, admins all of them.
     // resource == null lets the upload page listen for its photo before the pipeline has written it.
     match /photos/{photoId} {
-      allow read: if resource == null
-        || resource.data.status == 'tagged'
-        || isAdmin()
-        || (signedIn() && resource.data.photographerUid == request.auth.uid);
+      allow get: if isAdmin()
+        || (signedIn() && (resource == null || resource.data.photographerUid == request.auth.uid));
+      allow list: if isAdmin() || (signedIn() && resource.data.photographerUid == request.auth.uid);
       allow write: if false;
 
       // Server only: originalPath, original file name, OCR tokens, pipeline errors.
@@ -67,6 +66,11 @@ service cloud.firestore {
     match /orders/{orderId} {
       allow read: if signedIn() && resource.data.photographerUid == request.auth.uid;
       allow write: if false;
+
+      // Server only: the buyer's email and access token hashes.
+      match /private/{docId} {
+        allow read, write: if false;
+      }
     }
 
     // gcashRefs/, mail/ (Trigger Email queue) and rateLimits/ are server only and fall through to the deny below.

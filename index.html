@@ -2,28 +2,57 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <!-- What this page may load and talk to, on any host. tests/page-policy.test.mjs checks it against the page and
+       firebase.json; after a change to the inline script below, that test prints the new sha256 value. -->
+  <meta http-equiv="Content-Security-Policy" content="
+    default-src 'self';
+    script-src 'self' https://cdn.jsdelivr.net/npm/gsap@3.12.5/ https://cdn.jsdelivr.net/npm/lenis@1.1.13/
+      https://cdn.jsdelivr.net/npm/three@0.160.0/ 'sha256-qZzaE6NMbFy+SALQxxpa0KB7MpqQHmW0YRNgPj/q+V8=';
+    style-src 'self' 'unsafe-inline';
+    img-src 'self' data: blob:;
+    connect-src 'self' https://api.freewaitlists.com;
+    object-src 'none'; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>TechRun</title>
   <meta name="description" content="TechRun 2027 by GN Club: a tech-powered fun run. 3K, 5K and 10K. Next step, into the future." />
+  <!-- Link preview. Scrapers need a full address for the image: when the final domain is set, change og:image here and in
+       photos/index.html. og:url and canonical stay out until then, a wrong address there breaks the whole card. -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="TechRun" />
+  <meta property="og:locale" content="en_PH" />
+  <meta property="og:title" content="TechRun 2027" />
+  <meta property="og:description" content="TechRun 2027 by GN Club: a tech-powered fun run. 3K, 5K and 10K. Next step, into the future." />
+  <meta property="og:image" content="https://techrun-pink.vercel.app/assets/img/og-techrun-2027.jpg" />
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="TechRun 2027, a tech-powered fun run. Next step, into the future." />
+  <meta name="twitter:card" content="summary_large_image" />
   <meta name="theme-color" content="#000000" />
   <meta name="color-scheme" content="dark" />
-  <!-- self-hosted latin subsets (see css/style.css); main.js waits for them before the film starts -->
+  <!-- self-hosted latin subsets (see css/style.css); js/loader.js waits for them before the film starts -->
   <link rel="preload" href="assets/fonts/tektur-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="assets/fonts/tiny5-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-  <!-- deferred: they run in order, before the js/main.js module. The location globe (cut from the short cut) also
-       needs d3-array@3.2.4, d3-geo@3.1.1 and topojson-client@3.1.0 here if that scene is restored. -->
-  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" integrity="sha384-g4NTh/Iv5PPU4xPyhEWqPcwtNXOvdaDI8LLnyYfyNZOjKJeYQyjzQ9X5275eBjpt" crossorigin="anonymous"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js" integrity="sha384-B2WBjDzEjJpYvhmi2UyEn7rektqkf5suS6sNoyyrf0EBAwBHdkiXxIlU0V5Ru2ed" crossorigin="anonymous"></script>
   <script type="importmap">
     { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
   </script>
+  <!-- the loading screen runs first, so a library that fails or hangs behind it cannot hold the page; it brings in
+       js/main.js (the film) once gsap and Lenis are here -->
+  <script type="module" src="js/loader.js"></script>
+  <!-- deferred: they run in order. The location globe (cut from the short cut) also needs d3-array@3.2.4,
+       d3-geo@3.1.1 and topojson-client@3.1.0 here if that scene is restored. -->
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" integrity="sha384-g4NTh/Iv5PPU4xPyhEWqPcwtNXOvdaDI8LLnyYfyNZOjKJeYQyjzQ9X5275eBjpt" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js" integrity="sha384-B2WBjDzEjJpYvhmi2UyEn7rektqkf5suS6sNoyyrf0EBAwBHdkiXxIlU0V5Ru2ed" crossorigin="anonymous"></script>
   <link rel="icon" type="image/png" href="assets/img/favicon.png" />
   <link rel="stylesheet" href="css/style.css" />
   <!-- the film's modules, fetched in parallel instead of one import level at a time -->
   <link rel="modulepreload" href="js/main.js" />
   <link rel="modulepreload" href="js/content.js" />
+  <link rel="modulepreload" href="js/keys.js" />
+  <link rel="modulepreload" href="js/about-text.js" />
   <link rel="modulepreload" href="js/waitlist.js" />
+  <link rel="modulepreload" href="js/runner.js" />
   <link rel="modulepreload" href="js/stage.js" />
   <link rel="modulepreload" href="js/palette.js" />
   <link rel="modulepreload" href="js/scenes/index.js" />
@@ -31,10 +60,44 @@
   <link rel="modulepreload" href="js/scenes/boot.js" />
   <link rel="modulepreload" href="js/scenes/about.js" />
   <link rel="modulepreload" href="js/scenes/highlights.js" />
+  <noscript><style>#boot, #hud, #act { display: none !important; }</style></noscript>
 </head>
 <body>
-  <main id="about-text"></main>
-  <noscript><p class="nojs">TechRun 2027 is a scroll-driven film and needs JavaScript to play. Contact: techrun.contactus@gmail.com</p></noscript>
+  <!-- Loading screen, first in the body so nothing paints before it: READY is lit, SET. lights up when the film is in.
+       Drawn as paths so it needs no font; the film's first scene (js/scenes/boot.js) takes over in the same place. -->
+  <div id="boot" aria-hidden="true">
+    <p class="eyebrow bt-eye">TechRun 2027</p>
+    <svg class="bt-ready" viewBox="0 0 23.64 5"><path d="M1 5H0V0H3V1H1V2H3V3H1zM4 2H3V1H4zM4 5H3V3H4zM9.16 4V5H5.16V0H9.16V1H6.16V2H8.16V3H6.16V4zM11.32 1V0H13.32V1zM11.32 5H10.32V1H11.32V2H13.32V1H14.32V5H13.32V3H11.32zM16.48 4H18.48V5H15.48V0H18.48V1H16.48zM19.48 4H18.48V1H19.48zM21.64 2H20.64V0H21.64zM22.64 2V0H23.64V2zM22.64 5H21.64V2H22.64z"/></svg>
+    <svg class="bt-set" viewBox="0 0 15.48 5"><path d="M1 1V0H4V1zM0 2V1H1V2zM1 2H3V3H1zM4 4H3V3H4zM3 4V5H0V4zM9.16 4V5H5.16V0H9.16V1H6.16V2H8.16V3H6.16V4zM12.32 5H11.32V1H10.32V0H13.32V1H12.32zM14.48 5V4H15.48V5z"/></svg>
+    <i class="bt-bar"></i>
+  </div>
+  <!-- The first page as plain HTML: search engines, screen readers and visitors without JavaScript read this, and it is
+       what everybody gets if the film cannot start. Copy comes from js/content.js (tests/first-page.test.mjs compares). -->
+  <main id="about-text">
+    <header class="fp-top"><img src="assets/img/logo-tr-black.png" alt="TechRun" width="363" height="193"><p>Organized by GN Club</p></header>
+    <div class="fp-hero">
+      <h1 class="fp-name"><span class="pixel">TechRun</span> <span class="fp-year">2027</span></h1>
+      <div class="fp-side">
+        <p class="fp-small">A tech-powered fun run</p>
+        <p class="fp-tag">Next step, into the future.</p>
+        <p class="fp-reg">Registration opens soon</p>
+        <p class="fp-small">Metro Manila, Philippines<br>Venue TBA &nbsp;·&nbsp; Date TBA</p>
+      </div>
+    </div>
+    <ul class="fp-dist">
+      <li><b>3K</b> <span>Fun Run</span> <i>Walk it, jog it, bring the crew</i></li>
+      <li><b>5K</b> <span>Run</span> <i>The classic distance</i></li>
+      <li><b>10K</b> <span>Challenge</span> <i>For the ones chasing a PR</i></li>
+    </ul>
+    <ul class="fp-links">
+      <li><a href="mailto:techrun.contactus@gmail.com"><span>Email</span> <b>techrun.contactus@gmail.com</b></a></li>
+      <li><a href="mailto:techrun.contactus@gmail.com?subject=TechRun%202027%20%C2%B7%20Notify%20me%20when%20registration%20opens"><span>Register</span> <b>Registration TBA</b></a></li>
+      <li><a href="mailto:techrun.contactus@gmail.com?subject=TechRun%202027%20%C2%B7%20Partnership"><span>Partner</span> <b>Sponsor the run</b></a></li>
+      <li><a href="mailto:techrun.contactus@gmail.com?subject=TechRun%202027%20%C2%B7%20Volunteer"><span>Volunteer</span> <b>Join the crew</b></a></li>
+      <li><a href="photos/"><span>Photos</span> <b>Find your race photos</b></a></li>
+    </ul>
+    <p class="fp-foot">© 2027 TechRun · A GN Club event</p>
+  </main>
   <div id="viewport">
     <div id="stage">
       <canvas id="gun" width="1920" height="1080"></canvas>
@@ -45,6 +108,5 @@
   <div id="act"><span>Powered by</span><img src="assets/img/gn-club-badge.webp" alt="GN Club" width="101" height="72" decoding="async"></div>
   <div id="cueText" class="mono">scroll down for more details</div>
   <div id="grain"></div>
-  <script type="module" src="js/main.js"></script>
 </body>
 </html>
