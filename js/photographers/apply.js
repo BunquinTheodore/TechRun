@@ -149,6 +149,7 @@ async function applyState(user, application, photographer) {
   const status = application?.status;
   if (status === "rejected") $("rejected-note").textContent = application.reviewNote || "";
   if (status === "submitted" || status === "rejected") { setView(status); return; }
+  if (status === "approved") return; // the profile snapshot follows
   if (view === "form") return; // keep what is being typed
   show($("changes"), status === "changes_requested");
   kept = { id: false, selfie: false, samples: 0 };

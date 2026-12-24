@@ -29,7 +29,7 @@ export function isPhMobile(value) {
 export function isLink(value) {
   try {
     const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value}`);
-    return /^https?:$/.test(url.protocol) && url.hostname.includes(".") && !/\s/.test(value) && value.length <= 300;
+    return /^https?:$/.test(url.protocol) && !url.username && !url.password && url.hostname.includes(".") && !/\s/.test(value) && value.length <= 300;
   } catch { return false; }
 }
 

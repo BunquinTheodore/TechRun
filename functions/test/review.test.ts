@@ -8,14 +8,15 @@ const fake = vi.hoisted(() => ({
   users: new Map<string, Record<string, unknown>>(),
   status: "submitted",
   failUpdate: false,
+  profile: undefined as Record<string, unknown> | undefined,
 }));
 
 vi.mock("../src/firebase", () => {
-  const snap = (data?: object) => ({ exists: Boolean(data), data: () => data });
+  const snap = (data?: Record<string, unknown>) => ({ exists: Boolean(data), data: () => data, get: (field: string) => data?.[field] });
   const app = () => ({ displayName: "Studio 8", email: "lens@example.com", gcashName: "ANA R.", gcashNumber: "09171234567", status: fake.status });
   const ref = (path: string): Record<string, unknown> => ({
     path,
-    get: async () => snap(path.startsWith("photographerApplications/") ? app() : undefined),
+    get: async () => snap(path.startsWith("photographerApplications/") ? app() : path === "photographers/lens" ? fake.profile : undefined),
     collection: (name: string) => collection(`${path}/${name}`),
   });
   const collection = (name: string) => ({
@@ -58,6 +59,7 @@ describe("reviewApplication", () => {
     fake.calls = [];
     fake.status = "submitted";
     fake.failUpdate = false;
+    fake.profile = undefined;
     fake.users = new Map<string, Record<string, unknown>>([["admin", admin], ["lens", applicant(provider("password", "lens@example.com"))]]);
   });
 
@@ -90,6 +92,18 @@ describe("reviewApplication", () => {
       await expect(approve()).rejects.toEqual(expect.objectContaining({ code: "permission-denied" }));
     }
     expect(fake.calls).toEqual([]);
+  });
+
+  it("does not approve over an existing profile, so a removed photographer stays removed", async () => {
+    fake.profile = { name: "Lena Cruz", active: false };
+    await expect(approve()).rejects.toEqual(expect.objectContaining({ code: "failed-precondition" }));
+    expect(fake.calls).toEqual([]);
+  });
+
+  it("closes the application of somebody already invited, keeping their profile and account and saving their GCash details", async () => {
+    fake.profile = { name: "Lena Cruz", active: true };
+    await approve();
+    expect(fake.calls.filter((c) => c[0] !== "set" || !String(c[1]).startsWith("mail/"))).toEqual([["set", "photographers/lens/private/gcash"], ["status", "approved"]]);
   });
 
   it("leaves sign in methods alone for request changes and reject", async () => {

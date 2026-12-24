@@ -35,3 +35,7 @@ test("only an ended session counts as signed out, not a lost connection", () => 
   assert.equal(sessionEnded({ code: "auth/network-request-failed" }), false);
   assert.equal(sessionEnded(undefined), false);
 });
+
+test("a link with a username part is refused before anything uploads", () => {
+  assert.equal(isLink("me@gmail.com"), false);
+});

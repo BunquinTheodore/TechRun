@@ -1,7 +1,7 @@
 // Photographer applications (photographers/index.html and the queue on photos/admin.html).
 // submitApplication: any signed in account with a verified email. reviewApplication: admins only.
 // The ID and selfie are personal data: only admins can read them, and a final decision deletes them.
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, type DocumentSnapshot } from "firebase-admin/firestore";
 import { logger } from "firebase-functions/v2";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { setPhotographerPhotoStatus } from "../admin";
@@ -52,10 +52,18 @@ export const submitApplication = onCall<SubmitApplicationRequest, Promise<Submit
 
     const firestore = db();
     const ip = clientIp(request.rawRequest.headers["x-forwarded-for"], request.rawRequest.ip);
-    const allowed =
-      (await consumeRateLimit(firestore, { scope: "applications:ip", subject: ip, limit: APPLICATIONS_LIMIT_PER_IP_HOUR, windowMs: HOUR_MS })) &&
-      (await consumeRateLimit(firestore, { scope: "applications:global", subject: "all", limit: APPLICATIONS_LIMIT_GLOBAL_HOUR, windowMs: HOUR_MS }));
-    if (!allowed) throw new HttpsError("resource-exhausted", "Too many applications right now. Try again in an hour.");
+    const busy = () => new HttpsError("resource-exhausted", "Too many applications right now. Try again in an hour.");
+    if (!(await consumeRateLimit(firestore, { scope: "applications:ip", subject: ip, limit: APPLICATIONS_LIMIT_PER_IP_HOUR, windowMs: HOUR_MS }))) throw busy();
+
+    const ref = firestore.collection(COLLECTIONS.applications).doc(uid);
+    const photographerRef = firestore.collection(COLLECTIONS.photographers).doc(uid);
+    const requireOpen = (current: DocumentSnapshot, photographer: DocumentSnapshot) => {
+      if (photographer.exists) throw new HttpsError("failed-precondition", "This account already has a photographer profile.");
+      if (!canSubmit((current.data() as ApplicationDoc | undefined)?.status)) {
+        throw new HttpsError("failed-precondition", "Your application was already sent.");
+      }
+    };
+    requireOpen(await ref.get(), await photographerRef.get());
 
     // storage.rules already checked type and size; here only that every file the application names is there.
     const paths = [
@@ -66,17 +74,11 @@ export const submitApplication = onCall<SubmitApplicationRequest, Promise<Submit
     if (found.some((info) => info === null)) {
       throw new HttpsError("failed-precondition", "A photo is missing. Choose your ID, selfie and samples again.");
     }
+    // Shared by everyone, so only a call that is about to email the organisers counts against it.
+    if (!(await consumeRateLimit(firestore, { scope: "applications:global", subject: "all", limit: APPLICATIONS_LIMIT_GLOBAL_HOUR, windowMs: HOUR_MS }))) throw busy();
 
-    const ref = firestore.collection(COLLECTIONS.applications).doc(uid);
     await firestore.runTransaction(async (tx) => {
-      const [current, photographer] = await Promise.all([
-        tx.get(ref),
-        tx.get(firestore.collection(COLLECTIONS.photographers).doc(uid)),
-      ]);
-      if (photographer.exists) throw new HttpsError("failed-precondition", "This account already has a photographer profile.");
-      if (!canSubmit((current.data() as ApplicationDoc | undefined)?.status)) {
-        throw new HttpsError("failed-precondition", "Your application was already sent.");
-      }
+      requireOpen(...(await Promise.all([tx.get(ref), tx.get(photographerRef)])));
       tx.set(ref, {
         ...fields,
         email,
@@ -123,14 +125,25 @@ export const reviewApplication = onCall<ReviewApplicationRequest, Promise<Review
       return app;
     };
 
+    // Approval creates the profile. An existing one came from an invite, which already prepared the account: keep it.
+    // A revoked one stays revoked (invite again to restore it).
+    const isInvited = (profile: DocumentSnapshot) => {
+      if (profile.exists && profile.get("active") !== true) {
+        throw new HttpsError("failed-precondition", "This photographer was revoked. Invite them again, or decline the application.");
+      }
+      return profile.exists;
+    };
+
     if (action === "approve") {
       requireSubmitted((await ref.get()).data() as ApplicationDoc | undefined);
-      // Claim first: it grants nothing without the active photographers/{uid} doc written below, and a failure
-      // here leaves the application in the queue so the admin can simply try again.
-      const user = await auth().getUser(uid);
-      // Before the role is granted: only the owner of the address may be able to use this account.
-      await keepOnlyOwnerSignIn(auth(), user);
-      await auth().setCustomUserClaims(uid, { ...(user.customClaims ?? {}), photographer: true });
+      if (!isInvited(await firestore.collection(COLLECTIONS.photographers).doc(uid).get())) {
+        // Claim first: it grants nothing without the active photographers/{uid} doc written below, and a failure
+        // here leaves the application in the queue so the admin can simply try again.
+        const user = await auth().getUser(uid);
+        // Before the role is granted: only the owner of the address may be able to use this account.
+        await keepOnlyOwnerSignIn(auth(), user);
+        await auth().setCustomUserClaims(uid, { ...(user.customClaims ?? {}), photographer: true });
+      }
     }
 
     const status = STATUS_AFTER[action];
@@ -138,20 +151,21 @@ export const reviewApplication = onCall<ReviewApplicationRequest, Promise<Review
       const photographerRef = firestore.collection(COLLECTIONS.photographers).doc(uid);
       const privateRef = photographerRef.collection(PHOTOGRAPHER_PRIVATE_SUBCOLLECTION);
       const gcashRef = privateRef.doc(PHOTOGRAPHER_GCASH_DOC);
-      const [snap, gcashSnap] = await Promise.all([tx.get(ref), tx.get(gcashRef)]);
+      const [snap, gcashSnap, profileSnap] = await Promise.all([tx.get(ref), tx.get(gcashRef), tx.get(photographerRef)]);
       const app = requireSubmitted(snap.data() as ApplicationDoc | undefined);
-      if (action === "approve") {
+      const invited = action === "approve" && isInvited(profileSnap);
+      // An invite saves no GCash details, so take them from the application. Never replace saved ones.
+      if (action === "approve" && !gcashSnap.exists) {
+        const gcash: PhotographerGcash = { gcashName: app.gcashName, gcashNumber: app.gcashNumber, qrPath: null };
+        tx.set(gcashRef, gcash);
+      }
+      if (action === "approve" && !invited) {
         const profile: PhotographerDoc = {
           name: app.displayName,
           credit: `Photo by ${app.displayName}`,
           active: true,
         };
         tx.set(photographerRef, profile);
-        // An invite may have created the profile while the application waited: keep GCash details saved since then.
-        if (!gcashSnap.exists) {
-          const gcash: PhotographerGcash = { gcashName: app.gcashName, gcashNumber: app.gcashNumber, qrPath: null };
-          tx.set(gcashRef, gcash);
-        }
         tx.set(privateRef.doc(PHOTOGRAPHER_PROFILE_DOC), {
           email: app.email,
           invitedBy: admin.uid,
