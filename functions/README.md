@@ -36,6 +36,11 @@ per photographer GCash orders, and the admin setup callables. Settings live in `
 
 ## Photographer onboarding subdomain
 
+While the project is on the free plan, the page writes applications straight to Firestore (checked by
+`firestore.rules`): no ID or photo uploads and no emails, and approval only changes the status the applicant sees.
+Publish rule changes by hand with `firebase deploy --only firestore`; merging does not. The rest of this section
+describes the paid setup.
+
 `photographers/index.html` takes applications: name, government ID and selfie, portfolio, GCash details. Admins decide
 in the queue on `photos/admin.html`. Approval creates the photographer, and the page links to `photos/upload.html`.
 The page also works at `/photographers/` on the main site, so it can be tested before the subdomain exists.
