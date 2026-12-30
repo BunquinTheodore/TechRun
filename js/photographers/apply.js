@@ -159,6 +159,8 @@ $("form").addEventListener("submit", async (event) => {
   sending = true;
   $("submit").disabled = true;
   $("submit").textContent = "Sending";
+  // Firestore keeps retrying instead of failing when offline or over quota, so say so while it waits.
+  const slow = setTimeout(() => { $("form-error").textContent = "Not sent yet. Check your connection and keep this page open."; }, 15000);
   try {
     await setDoc(doc(db, "photographerApplications", user.uid), {
       fullName: values.fullName,
@@ -172,9 +174,11 @@ $("form").addEventListener("submit", async (event) => {
       submittedAt: serverTimestamp(),
     });
     // The application listener moves the page to "Application sent".
+    $("form-error").textContent = "";
   } catch (err) {
     $("form-error").textContent = friendlyError(err);
   } finally {
+    clearTimeout(slow);
     sending = false;
     $("submit").disabled = false;
     $("submit").textContent = "Send application";

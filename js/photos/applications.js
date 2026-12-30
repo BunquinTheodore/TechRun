@@ -46,7 +46,7 @@ function card(uid, app) {
       await runTransaction(db, async (tx) => {
         const ref = doc(db, "photographerApplications", uid);
         const now = (await tx.get(ref)).data();
-        if (!now?.submittedAt.isEqual(app.submittedAt)) throw new Error("This application changed since you loaded it. Press Refresh.");
+        if (now?.status !== "submitted" || !now.submittedAt.isEqual(app.submittedAt)) throw new Error("This application changed since you loaded it. Press Refresh.");
         tx.update(ref, { status: action, reviewNote: action === "approved" ? null : text, reviewedAt: serverTimestamp() });
       });
       li.remove();
