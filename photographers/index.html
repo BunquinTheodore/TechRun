@@ -10,23 +10,85 @@
   <link rel="stylesheet" href="/css/style.css" />
   <link rel="stylesheet" href="/css/photos.css" />
   <style>
-    /* photographer onboarding only; colours through tokens */
-    .ap-form { display: grid; gap: 48px; max-width: 760px; }
-    .ap-form fieldset { display: grid; gap: 20px; min-width: 0; margin: 0; padding: 0; border: 0; }
-    .ap-form legend { padding: 0; margin-bottom: 16px; }
-    .ap-two { display: grid; gap: 20px; }
-    @media (min-width: 640px) { .ap-two { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
-    .ap-hint { margin: 6px 0 0; color: var(--ph-dim); font-size: 14px; }
-    .ap-error { margin: 6px 0 0; color: var(--orange); font-size: 14px; }
+    /* photographer onboarding only; colours through tokens.
+       One grid for every view: a narrow left column and a wide right one, stacked below 960px. */
+    .ap-page { --ap-cols: minmax(0, 1fr); --ap-gap: 24px; display: grid; grid-template-columns: var(--ap-cols);
+      column-gap: var(--ap-gap); container-type: inline-size; }
+    .ap-page > .ph-section { margin-top: 56px; }
+
+    /* the title runs from edge to edge; its letters are just under 5.85 times as wide as its font size, and the margin takes out the space before the S */
+    .ap-page > .ph-title { margin: 0 0 0 -.02em; font-size: calc(100cqi / 5.85); }
+    .ap-pitch { margin: 20px 0 0; font-size: 20px; line-height: 1.45; }
+    #loading { margin-top: 56px; padding: 0; text-align: left; }
+
+    /* messages are plain coloured text here, not boxes */
+    .ap-page .ph-note { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; font-size: 17px; }
+    #msg { margin-top: 40px; font-weight: 600; overflow-wrap: anywhere; }
+    #msg.ok { color: var(--lime); }
+    #msg.warn { color: var(--orange); }
+
+    /* signed out */
+    .ap-signin { display: grid; grid-template-columns: var(--ap-cols); gap: 56px var(--ap-gap); align-items: start; }
+    .ap-signin .ph-btn { width: 100%; }
+    .ap-email { display: grid; gap: 12px; margin-top: 32px; }
+    .ap-email .ph-label { margin: 0; }
+    .ap-how { display: grid; gap: 28px; margin: 24px 0 0; padding: 0; list-style: none; counter-reset: step; }
+    .ap-how li { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: start; font-size: 20px; line-height: 1.45;
+      text-wrap: pretty; counter-increment: step; }
+    .ap-how li::before { content: counter(step); font: 400 64px/.8 var(--pixel); }
+
+    /* application: section name on the left, its fields on the right */
+    .ap-form { display: grid; gap: 72px; }
+    .ap-row { display: grid; grid-template-columns: var(--ap-cols); gap: 20px var(--ap-gap); min-width: 0; margin: 0; padding: 0; border: 0; }
+    .ap-row > legend { float: left; margin: 0; padding: 0; } /* a floated legend is laid out by the grid */
+    .ap-row > .ph-lead { margin: 0; font-size: 16px; }
+    .ap-fields { display: grid; gap: 24px; min-width: 0; }
+    .ap-two { display: grid; gap: 24px var(--ap-gap); }
+    .ap-hint { margin: 8px 0 0; text-wrap: pretty; color: var(--ph-dim); font-size: 14px; }
+    .ap-error { margin: 8px 0 0; color: var(--orange); font-size: 14px; overflow-wrap: anywhere; }
     .ap-error:empty { display: none; }
-    .ap-links { display: grid; gap: 10px; }
-    .ap-previews { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .ap-links { display: grid; gap: 12px; }
+    .ap-previews { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
     .ap-previews:empty { display: none; }
     .ap-previews img { height: 112px; width: auto; max-width: 100%; border: 1px solid var(--ph-line); border-radius: var(--ph-radius); }
-    .ap-consent { display: flex; align-items: flex-start; gap: 12px; }
+    .ap-consent { display: flex; align-items: flex-start; gap: 14px; max-width: 72ch; }
+    .ap-consent > span { min-width: 0; overflow-wrap: anywhere; }
     .ap-consent input { flex: none; width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--accent); }
-    .ap-how { max-width: 60ch; margin: 0; padding-left: 22px; }
-    .ap-how li + li { margin-top: 8px; }
+    #submit { justify-self: start; }
+    .ap-page #changes { margin-bottom: 72px; color: var(--paper); }
+    #changes strong { color: var(--orange); font-size: 20px; line-height: 1.3; text-wrap: balance; }
+    #changes p { margin: 0; max-width: 60ch; overflow-wrap: anywhere; }
+    #changes p + p { margin-top: 12px; color: var(--ph-dim); }
+
+    /* sent, approved, declined, access off */
+    .ap-state .ph-h2 { margin-bottom: 20px; font-size: clamp(32px, 5vw, 56px); text-wrap: balance; }
+    .ap-state .ph-lead { margin: 0; font-size: 20px; line-height: 1.45; overflow-wrap: anywhere; }
+    .ap-state .ph-lead strong { color: var(--paper); }
+    .ap-state .ph-note { max-width: 60ch; margin-top: 20px; color: var(--paper); overflow-wrap: anywhere; }
+    .ap-state .ph-note:has(> :empty) { display: none; }
+    .ap-state > :is(.ph-row, .ph-btn) { margin-top: 32px; }
+    body.ph .ap-state:focus-visible { outline: none; } /* focused by script so it is read out; it is not a control */
+
+    @media (max-width: 519px) { .ap-state .ph-btn { width: 100%; } #submit { justify-self: stretch; } }
+    @media (min-width: 640px) { .ap-two { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+    @media (min-width: 720px) and (max-width: 959px) {
+      .ap-signin { --ap-cols: repeat(2, minmax(0, 1fr)); --ap-gap: 40px; }
+    }
+    @media (min-width: 960px) {
+      .ap-page { --ap-cols: minmax(0, 1fr) minmax(0, 2fr); }
+      .ap-page > * { grid-column: 1 / -1; }
+      .ap-page > .ap-pitch { grid-column: 2; }
+      .ap-page > .ph-section { margin-top: 72px; }
+      .ap-form { gap: 96px; }
+      .ap-form > .ap-row { grid-template-rows: auto 1fr; }
+      .ap-row > .ap-fields { grid-column: 2; grid-row: 1 / span 2; }
+      .ap-page #changes { margin-bottom: 96px; }
+
+      /* past sign in the title steps back into the left column, "Shoot the" as wide as that column */
+      .ap-page:has(> .ap-inside:not(.ph-hidden)) > .ph-title { grid-column: 1; font-size: calc((100cqi - var(--ap-gap)) / 3 / 4.12); white-space: normal; }
+      .ap-page:has(> .ap-inside:not(.ph-hidden)) > .ap-pitch { align-self: end; margin: 0; }
+      .ap-page > .ap-state { grid-column: 2; grid-row: 1; margin-top: 0; }
+    }
   </style>
 </head>
 <body class="ph">
@@ -42,160 +104,179 @@
   </header>
 
   <main id="main" class="ph-main ph-wrap">
-    <h1 class="ph-title">Shoot the <span class="grad-text">run</span></h1>
-    <p id="pitch" class="ph-lead">Apply to photograph TechRun 2027. Runners find your photos by bib number and pay you directly by GCash, PHP 150 per photo.</p>
-    <div id="msg" class="ph-note ph-hidden" role="status" aria-live="polite"></div>
-    <p id="loading" class="ph-empty">Loading</p>
+    <div class="ap-page">
+      <h1 class="ph-title">Shoot the <span class="grad-text">run</span></h1>
+      <p id="pitch" class="ph-lead ap-pitch">Apply to photograph TechRun 2027. Runners find your photos by bib number and pay you directly by GCash, PHP 150 per photo.</p>
+      <div id="msg" class="ph-note ph-hidden" role="status" aria-live="polite"></div>
+      <p id="loading" class="ph-empty">Loading</p>
 
-    <section id="view-signin" class="ph-section ph-hidden" aria-labelledby="signin-h">
-      <h2 class="ph-h2">How it works</h2>
-      <ol class="ap-how">
-        <li>Sign in and send your details, a government ID, your portfolio and your GCash number.</li>
-        <li>The TechRun team checks your application and emails you the answer.</li>
-        <li>Once approved, upload your race photos and approve orders from your dashboard.</li>
-      </ol>
-      <h2 id="signin-h" class="ph-h2" style="margin-top:40px">Sign in to apply</h2>
-      <p class="ph-lead">Already approved? Sign in with the same account to reach your dashboard.</p>
-      <button id="google" class="ph-btn primary" type="button">Sign in with Google</button>
-      <form id="email-form" class="ph-section" novalidate>
-        <label class="ph-label" for="email">Or get a sign in link by email</label>
-        <div class="ph-row">
-          <div class="ph-grow"><input id="email" class="ph-input" type="email" autocomplete="email" required placeholder="you@example.com" /></div>
-          <button id="email-btn" class="ph-btn" type="submit">Send link</button>
-        </div>
-      </form>
-    </section>
-
-    <section id="view-form" class="ph-section ph-hidden" aria-label="Photographer application">
-      <div id="changes" class="ph-note warn ph-hidden">
-        <strong>The TechRun team asked for a change.</strong> <span id="changes-note"></span>
-        Files you do not replace stay as you sent them.
-      </div>
-      <form id="form" class="ap-form" novalidate>
-        <fieldset>
-          <legend class="ph-h2">Your name</legend>
-          <div class="ap-two">
-            <div>
-              <label class="ph-label" for="fullName">Full name</label>
-              <input id="fullName" class="ph-input" autocomplete="name" maxlength="80" aria-describedby="fullName-hint fullName-error" />
-              <p id="fullName-hint" class="ap-hint">As shown on your ID. Only the TechRun team sees it.</p>
-              <p id="fullName-error" class="ap-error"></p>
-            </div>
-            <div>
-              <label class="ph-label" for="displayName">Credit name</label>
-              <input id="displayName" class="ph-input" autocomplete="nickname" maxlength="80" aria-describedby="displayName-hint displayName-error" />
-              <p id="displayName-hint" class="ap-hint">Your name or studio, shown publicly on your photos.</p>
-              <p id="displayName-error" class="ap-error"></p>
-            </div>
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend class="ph-h2">Verify it is you</legend>
-          <div>
-            <label class="ph-label" for="idType">Government ID</label>
-            <select id="idType" class="ph-input" aria-describedby="idType-error"><option value="">Choose an ID</option></select>
-            <p id="idType-error" class="ap-error"></p>
-          </div>
-          <div class="ap-two">
-            <div>
-              <label class="ph-label" for="id">Photo of your ID</label>
-              <input id="id" class="ph-input" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="id-hint id-error" />
-              <p id="id-hint" class="ap-hint">Name and photo readable. You can cover the ID number.</p>
-              <div id="id-preview" class="ap-previews"></div>
-              <p id="id-error" class="ap-error"></p>
-            </div>
-            <div>
-              <label class="ph-label" for="selfie">Selfie holding that ID</label>
-              <input id="selfie" class="ph-input" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="selfie-hint selfie-error" />
-              <p id="selfie-hint" class="ap-hint">Your face and the ID both in the picture.</p>
-              <div id="selfie-preview" class="ap-previews"></div>
-              <p id="selfie-error" class="ap-error"></p>
-            </div>
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend class="ph-h2">Your portfolio</legend>
-          <div>
-            <label class="ph-label" for="links">Links</label>
-            <div class="ap-links">
-              <input id="links" class="ph-input" inputmode="url" autocomplete="url" maxlength="300" placeholder="instagram.com/yourname" aria-describedby="links-error" />
-              <input id="link2" class="ph-input" inputmode="url" maxlength="300" aria-label="Second portfolio link" />
-              <input id="link3" class="ph-input" inputmode="url" maxlength="300" aria-label="Third portfolio link" />
-            </div>
-            <p id="links-error" class="ap-error"></p>
-          </div>
-          <div>
-            <label class="ph-label" for="samples">Sample photos</label>
-            <input id="samples" class="ph-input" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-describedby="samples-hint samples-error" />
-            <p id="samples-hint" class="ap-hint">Up to 6, JPG, PNG or WEBP, 10 MB each. Optional if you added a link.</p>
-            <div id="samples-preview" class="ap-previews"></div>
-            <p id="samples-error" class="ap-error"></p>
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend class="ph-h2">Your GCash</legend>
-          <p class="ph-lead" style="margin:0">Runners pay this account directly. Once you are approved, buyers see the name and number on their order page.</p>
-          <div class="ap-two">
-            <div>
-              <label class="ph-label" for="gcashName">GCash account name</label>
-              <input id="gcashName" class="ph-input" autocomplete="off" maxlength="80" placeholder="As shown in the GCash app" aria-describedby="gcashName-error" />
-              <p id="gcashName-error" class="ap-error"></p>
-            </div>
-            <div>
-              <label class="ph-label" for="gcashNumber">GCash number</label>
-              <input id="gcashNumber" class="ph-input" type="tel" autocomplete="tel" maxlength="20" placeholder="0917 123 4567" aria-describedby="gcashNumber-error" />
-              <p id="gcashNumber-error" class="ap-error"></p>
-            </div>
-          </div>
-        </fieldset>
-
+      <section id="view-signin" class="ph-section ap-signin ph-hidden" aria-labelledby="signin-h">
         <div>
-          <label class="ap-consent" for="consent">
-            <input id="consent" type="checkbox" aria-describedby="consent-error" />
-            <span>I agree that the TechRun team may use these details to check who I am and review my application. My ID and selfie are
-              seen only by TechRun admins and are deleted once I am approved or declined. To withdraw, email
-              <a href="mailto:techrun.contactus@gmail.com?subject=Photographer%20application">techrun.contactus@gmail.com</a>.</span>
-          </label>
-          <p id="consent-error" class="ap-error"></p>
-          <div id="progress" class="ph-progress ph-hidden" style="margin-top:20px">
-            <div class="info"><span>Uploading your photos</span><span id="pct">0%</span></div>
-            <div class="track"><div class="fill"></div></div>
-          </div>
-          <button id="submit" class="ph-btn primary" type="submit" style="margin-top:20px">Send application</button>
-          <p id="form-error" class="ap-error" role="alert"></p>
+          <h2 id="signin-h" class="ph-h2">Sign in to apply</h2>
+          <p class="ph-lead">Already approved? Sign in with the same account to reach your dashboard.</p>
+          <button id="google" class="ph-btn primary" type="button">Sign in with Google</button>
+          <form id="email-form" class="ap-email" novalidate>
+            <label class="ph-label" for="email">Or get a sign in link by email</label>
+            <input id="email" class="ph-input" type="email" autocomplete="email" required placeholder="you@example.com" />
+            <button id="email-btn" class="ph-btn" type="submit">Send link</button>
+          </form>
         </div>
-      </form>
-    </section>
+        <div>
+          <h2 class="ph-h2">How it works</h2>
+          <ol class="ap-how" role="list">
+            <li>Sign in and send your details, a government ID, your portfolio and your GCash number.</li>
+            <li>The TechRun team checks your application and emails you the answer.</li>
+            <li>Once approved, upload your race photos and approve orders from your dashboard.</li>
+          </ol>
+        </div>
+      </section>
 
-    <section id="view-submitted" class="ph-section ph-hidden" tabindex="-1">
-      <h2 class="ph-h2">Application sent</h2>
-      <p class="ph-lead">The TechRun team is checking it. We will email <strong id="sent-email"></strong> with the answer, and this page updates too.</p>
-    </section>
+      <section id="view-form" class="ph-section ap-inside ph-hidden" aria-label="Photographer application">
+        <div id="changes" class="ph-note warn ap-row ph-hidden">
+          <strong>The TechRun team asked for a change.</strong>
+          <div>
+            <p id="changes-note"></p>
+            <p>Files you do not replace stay as you sent them.</p>
+          </div>
+        </div>
+        <form id="form" class="ap-form" novalidate>
+          <fieldset class="ap-row">
+            <legend class="ph-h2">Your name</legend>
+            <div class="ap-fields">
+              <div class="ap-two">
+                <div>
+                  <label class="ph-label" for="fullName">Full name</label>
+                  <input id="fullName" class="ph-input" autocomplete="name" maxlength="80" aria-describedby="fullName-hint fullName-error" />
+                  <p id="fullName-hint" class="ap-hint">As shown on your ID. Only the TechRun team sees it.</p>
+                  <p id="fullName-error" class="ap-error"></p>
+                </div>
+                <div>
+                  <label class="ph-label" for="displayName">Credit name</label>
+                  <input id="displayName" class="ph-input" autocomplete="nickname" maxlength="80" aria-describedby="displayName-hint displayName-error" />
+                  <p id="displayName-hint" class="ap-hint">Your name or studio, shown publicly on your photos.</p>
+                  <p id="displayName-error" class="ap-error"></p>
+                </div>
+              </div>
+            </div>
+          </fieldset>
 
-    <section id="view-approved" class="ph-section ph-hidden" tabindex="-1">
-      <h2 class="ph-h2">You are in</h2>
-      <p class="ph-lead">You can upload race photos now. Add your GCash QR code too, so runners can scan to pay.</p>
-      <div class="ph-row">
-        <a class="ph-btn primary" href="/photos/upload.html">Upload photos</a>
+          <fieldset class="ap-row">
+            <legend class="ph-h2">Verify it is you</legend>
+            <div class="ap-fields">
+              <div>
+                <label class="ph-label" for="idType">Government ID</label>
+                <select id="idType" class="ph-input" aria-describedby="idType-error"><option value="">Choose an ID</option></select>
+                <p id="idType-error" class="ap-error"></p>
+              </div>
+              <div class="ap-two">
+                <div>
+                  <label class="ph-label" for="id">Photo of your ID</label>
+                  <input id="id" class="ph-input" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="id-hint id-error" />
+                  <p id="id-hint" class="ap-hint">Name and photo readable. You can cover the ID number.</p>
+                  <div id="id-preview" class="ap-previews"></div>
+                  <p id="id-error" class="ap-error"></p>
+                </div>
+                <div>
+                  <label class="ph-label" for="selfie">Selfie holding that ID</label>
+                  <input id="selfie" class="ph-input" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="selfie-hint selfie-error" />
+                  <p id="selfie-hint" class="ap-hint">Your face and the ID both in the picture.</p>
+                  <div id="selfie-preview" class="ap-previews"></div>
+                  <p id="selfie-error" class="ap-error"></p>
+                </div>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset class="ap-row">
+            <legend class="ph-h2">Your portfolio</legend>
+            <div class="ap-fields ap-two">
+              <div>
+                <label class="ph-label" for="links">Links</label>
+                <div class="ap-links">
+                  <input id="links" class="ph-input" inputmode="url" autocomplete="url" maxlength="300" placeholder="instagram.com/yourname" aria-describedby="links-error" />
+                  <input id="link2" class="ph-input" inputmode="url" maxlength="300" aria-label="Second portfolio link" />
+                  <input id="link3" class="ph-input" inputmode="url" maxlength="300" aria-label="Third portfolio link" />
+                </div>
+                <p id="links-error" class="ap-error"></p>
+              </div>
+              <div>
+                <label class="ph-label" for="samples">Sample photos</label>
+                <input id="samples" class="ph-input" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-describedby="samples-hint samples-error" />
+                <p id="samples-hint" class="ap-hint">Up to 6, JPG, PNG or WEBP, 10 MB each. Optional if you added a link.</p>
+                <div id="samples-preview" class="ap-previews"></div>
+                <p id="samples-error" class="ap-error"></p>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset class="ap-row">
+            <legend class="ph-h2">Your GCash</legend>
+            <p class="ph-lead">Runners pay this account directly. Once you are approved, buyers see the name and number on their order page.</p>
+            <div class="ap-fields">
+              <div class="ap-two">
+                <div>
+                  <label class="ph-label" for="gcashName">GCash account name</label>
+                  <input id="gcashName" class="ph-input" autocomplete="off" maxlength="80" placeholder="As shown in the GCash app" aria-describedby="gcashName-error" />
+                  <p id="gcashName-error" class="ap-error"></p>
+                </div>
+                <div>
+                  <label class="ph-label" for="gcashNumber">GCash number</label>
+                  <input id="gcashNumber" class="ph-input" type="tel" autocomplete="tel" maxlength="20" placeholder="0917 123 4567" aria-describedby="gcashNumber-error" />
+                  <p id="gcashNumber-error" class="ap-error"></p>
+                </div>
+              </div>
+            </div>
+          </fieldset>
+
+          <div class="ap-row">
+            <div class="ap-fields">
+              <div>
+                <label class="ap-consent" for="consent">
+                  <input id="consent" type="checkbox" aria-describedby="consent-error" />
+                  <span>I agree that the TechRun team may use these details to check who I am and review my application. My ID and selfie are
+                    seen only by TechRun admins and are deleted once I am approved or declined. To withdraw, email
+                    <a href="mailto:techrun.contactus@gmail.com?subject=Photographer%20application">techrun.contactus@gmail.com</a>.</span>
+                </label>
+                <p id="consent-error" class="ap-error"></p>
+              </div>
+              <div id="progress" class="ph-progress ph-hidden">
+                <div class="info"><span>Uploading your photos</span><span id="pct">0%</span></div>
+                <div class="track"><div class="fill"></div></div>
+              </div>
+              <button id="submit" class="ph-btn primary" type="submit">Send application</button>
+              <p id="form-error" class="ap-error" role="alert"></p>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <section id="view-submitted" class="ph-section ap-inside ap-state ph-hidden" tabindex="-1">
+        <h2 class="ph-h2">Application sent</h2>
+        <p class="ph-lead">The TechRun team is checking it. We will email <strong id="sent-email"></strong> with the answer, and this page updates too.</p>
+      </section>
+
+      <section id="view-approved" class="ph-section ap-inside ap-state ph-hidden" tabindex="-1">
+        <h2 class="ph-h2">You are in</h2>
+        <p class="ph-lead">You can upload race photos now. Add your GCash QR code too, so runners can scan to pay.</p>
+        <div class="ph-row">
+          <a class="ph-btn primary" href="/photos/upload.html">Upload photos</a>
+          <a class="ph-btn" href="/photos/upload.html#orders">My orders</a>
+          <a class="ph-btn" href="/photos/upload.html#gcash">GCash profile</a>
+        </div>
+      </section>
+
+      <section id="view-rejected" class="ph-section ap-inside ap-state ph-hidden" tabindex="-1">
+        <h2 class="ph-h2">Not this time</h2>
+        <p class="ph-lead">We cannot take you on as a photographer for this run.</p>
+        <p class="ph-note"><span id="rejected-note"></span></p>
+      </section>
+
+      <section id="view-off" class="ph-section ap-inside ap-state ph-hidden" tabindex="-1">
+        <h2 class="ph-h2">Photographer access is off</h2>
+        <p class="ph-lead">You can still settle receipts that buyers already sent. Contact the TechRun team if this looks wrong.</p>
         <a class="ph-btn" href="/photos/upload.html#orders">My orders</a>
-        <a class="ph-btn" href="/photos/upload.html#gcash">GCash profile</a>
-      </div>
-    </section>
-
-    <section id="view-rejected" class="ph-section ph-hidden" tabindex="-1">
-      <h2 class="ph-h2">Not this time</h2>
-      <p class="ph-lead">We cannot take you on as a photographer for this run.</p>
-      <p class="ph-note"><span id="rejected-note"></span></p>
-    </section>
-
-    <section id="view-off" class="ph-section ph-hidden" tabindex="-1">
-      <h2 class="ph-h2">Photographer access is off</h2>
-      <p class="ph-lead">You can still settle receipts that buyers already sent. Contact the TechRun team if this looks wrong.</p>
-      <a class="ph-btn" href="/photos/upload.html#orders">My orders</a>
-    </section>
+      </section>
+    </div>
   </main>
 
   <footer class="ph-footer">
