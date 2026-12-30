@@ -1,7 +1,8 @@
 rules_version = '2';
 
 // TechRun 2027 race photos.
-// All writes go through Cloud Functions (Admin SDK bypasses these rules). No client writes anywhere.
+// Writes go through Cloud Functions (Admin SDK bypasses these rules). The one exception is photographer
+// applications, which the browser writes itself because the free plan has no functions.
 // Custom claims: admin == true (organisers), photographer == true (invited photographers).
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -55,10 +56,43 @@ service cloud.firestore {
       }
     }
 
-    // Photographer applications: the applicant sees their own status, admins see the queue.
+    // Photographer applications: the applicant sends and follows their own, admins see the queue and decide.
+    // js/photographers/form.js checks the same limits before sending.
     match /photographerApplications/{uid} {
+      function text(value, max) { return value is string && value.size() > 0 && value.size() <= max; }
+      function webLink(value) { return text(value, 300) && value.matches('https?://[^/?#@\\s]+([/?#]\\S*)?'); }
+      function validLinks(links) {
+        return links is list && links.size() >= 1 && links.size() <= 3
+          && webLink(links[0])
+          && (links.size() < 2 || webLink(links[1]))
+          && (links.size() < 3 || webLink(links[2]));
+      }
+      function validApplication(data) {
+        return data.keys().hasOnly(['fullName', 'displayName', 'links', 'gcashName', 'gcashNumber', 'email', 'status', 'reviewNote', 'submittedAt'])
+          && data.keys().hasAll(['fullName', 'displayName', 'links', 'gcashName', 'gcashNumber', 'email', 'status', 'reviewNote', 'submittedAt'])
+          && text(data.fullName, 80) && text(data.displayName, 80) && text(data.gcashName, 80)
+          && data.gcashNumber is string && data.gcashNumber.matches('09[0-9]{9}')
+          && validLinks(data.links)
+          && data.email == request.auth.token.email
+          && data.status == 'submitted' && data.reviewNote == null
+          && data.submittedAt == request.time;
+      }
+      function isApplicant() { return signedIn() && request.auth.uid == uid && request.auth.token.email_verified == true; }
+      // An admin changes only the decision, once per submission. Anything but approval needs a note.
+      function isDecision() {
+        return isAdmin()
+          && resource.data.status == 'submitted'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewNote', 'reviewedAt'])
+          && request.resource.data.reviewedAt == request.time
+          && (request.resource.data.status == 'approved' && request.resource.data.reviewNote == null
+            || request.resource.data.status in ['changes_requested', 'rejected'] && text(request.resource.data.reviewNote, 300));
+      }
+
       allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
-      allow write: if false;
+      allow create: if isApplicant() && validApplication(request.resource.data);
+      allow update: if isDecision()
+        || (isApplicant() && resource.data.status == 'changes_requested' && validApplication(request.resource.data));
+      allow delete: if false;
     }
 
     // Orders: only the order's photographer may read (dashboard list; queries must filter photographerUid == uid).
