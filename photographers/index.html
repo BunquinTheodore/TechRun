@@ -27,12 +27,14 @@
     #msg.ok { color: var(--lime); }
     #msg.warn { color: var(--orange); }
 
-    /* signed out */
-    .ap-signin { display: grid; grid-template-columns: var(--ap-cols); gap: 56px var(--ap-gap); align-items: start; }
-    .ap-signin .ph-btn { width: 100%; }
-    .ap-email { display: grid; gap: 12px; margin-top: 32px; }
-    .ap-email .ph-label { margin: 0; }
-    .ap-how { display: grid; gap: 28px; margin: 24px 0 0; padding: 0; list-style: none; counter-reset: step; }
+    /* signed out: on wider screens sign in runs horizontally, with the three steps in a row below */
+    .ap-signin { display: grid; grid-template-columns: var(--ap-cols); gap: 24px var(--ap-gap); align-items: end; }
+    .ap-signin > #google { width: 100%; }
+    .ap-signin .ph-lead { margin-bottom: 0; }
+    .ap-email { display: grid; grid-template-columns: var(--ap-cols); gap: 12px; margin: 0; }
+    .ap-email .ph-label { grid-column: 1 / -1; margin: 0; }
+    .ap-steps { grid-column: 1 / -1; margin-top: 48px; }
+    .ap-how { display: grid; grid-template-columns: var(--ap-cols); gap: 28px var(--ap-gap); margin: 24px 0 0; padding: 0; list-style: none; counter-reset: step; }
     .ap-how li { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: start; font-size: 20px; line-height: 1.45;
       text-wrap: pretty; counter-increment: step; }
     .ap-how li::before { content: counter(step); font: 400 64px/.8 var(--pixel); }
@@ -68,14 +70,26 @@
 
     @media (max-width: 519px) { .ap-state .ph-btn { width: 100%; } #submit { justify-self: stretch; } }
     @media (min-width: 640px) { .ap-two { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+    @media (min-width: 520px) { .ap-email { grid-template-columns: minmax(0, 1fr) auto; } }
     @media (min-width: 720px) and (max-width: 959px) {
-      .ap-signin { --ap-cols: repeat(2, minmax(0, 1fr)); --ap-gap: 40px; }
+      .ap-signin { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .ap-signin > :first-child { grid-column: 1 / -1; }
+      .ap-how { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .ap-how li { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; }
     }
     @media (min-width: 960px) {
       .ap-page { --ap-cols: minmax(0, 1fr) minmax(0, 2fr); }
       .ap-page > * { grid-column: 1 / -1; }
-      .ap-page > .ap-pitch { grid-column: 2; }
+      /* under the whole title, on one line at default settings, and free to wrap for large text */
+      .ap-page > .ap-pitch { max-width: none; font-size: max(.95rem, calc(100cqi / 58)); text-wrap: pretty; }
       .ap-page > .ph-section { margin-top: 72px; }
+      /* the first of three columns is as wide as the page's left column once signed in */
+      .ap-signin, .ap-how { grid-template-columns: calc((100cqi - var(--ap-gap)) / 3) repeat(2, minmax(0, 1fr)); }
+      /* too narrow for three across: the heading takes its own row so the email box stays readable */
+      @media (max-width: 1149px) {
+        .ap-signin { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .ap-signin > :first-child { grid-column: 1 / -1; }
+      }
       .ap-form { gap: 96px; }
       .ap-form > .ap-row { grid-template-rows: auto 1fr; }
       .ap-row > .ap-fields { grid-column: 2; grid-row: 1 / span 2; }
@@ -83,7 +97,7 @@
 
       /* past sign in the title steps back into the left column, "Shoot the" as wide as that column */
       .ap-page:has(> .ap-inside:not(.ph-hidden)) > .ph-title { grid-column: 1; font-size: calc((100cqi - var(--ap-gap)) / 3 / 4.12); white-space: normal; }
-      .ap-page:has(> .ap-inside:not(.ph-hidden)) > .ap-pitch { align-self: end; margin: 0; }
+      .ap-page:has(> .ap-inside:not(.ph-hidden)) > .ap-pitch { grid-column: 2; align-self: end; margin: 0; max-width: 60ch; font-size: 20px; }
       .ap-page > .ap-state { grid-column: 2; grid-row: 1; margin-top: 0; }
     }
   </style>
@@ -111,14 +125,14 @@
         <div>
           <h2 id="signin-h" class="ph-h2">Sign in to apply</h2>
           <p class="ph-lead">Already applied? Sign in with the same account to see the answer.</p>
-          <button id="google" class="ph-btn primary" type="button">Sign in with Google</button>
-          <form id="email-form" class="ap-email" novalidate>
-            <label class="ph-label" for="email">Or get a sign in link by email</label>
-            <input id="email" class="ph-input" type="email" autocomplete="email" required placeholder="you@example.com" />
-            <button id="email-btn" class="ph-btn" type="submit">Send link</button>
-          </form>
         </div>
-        <div>
+        <button id="google" class="ph-btn primary" type="button">Sign in with Google</button>
+        <form id="email-form" class="ap-email" novalidate>
+          <label class="ph-label" for="email">Or get a sign in link by email</label>
+          <input id="email" class="ph-input" type="email" autocomplete="email" required placeholder="you@example.com" />
+          <button id="email-btn" class="ph-btn" type="submit">Send link</button>
+        </form>
+        <div class="ap-steps">
           <h2 class="ph-h2">How it works</h2>
           <ol class="ap-how" role="list">
             <li>Sign in and send your name, your portfolio links and your GCash number.</li>
